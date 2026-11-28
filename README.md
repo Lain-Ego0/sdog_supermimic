@@ -1,17 +1,38 @@
 # 🐾 Quadruped Lab
 
-基于 **MjLab** 的四足机器人运动控制项目，面向 **Unitree Go2**，支持平地与粗糙地形的速度跟踪、策略训练、可视化播放和策略导出。
+English | [简体中文](README_zh.md)
 
-提供 SuperMimic 盲速度跟踪任务，使用混合专家历史策略与可微世界模型。
+A **MjLab**-based quadruped locomotion project supporting **S-Dog V2.01** and **Unitree Go2**: velocity tracking on flat and rough terrain, policy training, visual playback and policy export.
 
-| 算法 | 平地任务 | 粗糙地形任务 |
+> **Upstream.** This repository is derived from [`kkmjj0721/quadruped_supermimic`](https://github.com/kkmjj0721/quadruped_supermimic) (MIT License). The Go2 task, the SuperMimic implementation and the original documentation come from upstream; this fork adds the S-Dog robot asset, configuration and task package, and keeps Go2 untouched for regression.
+
+Both robots run the same SuperMimic blind velocity-tracking recipe (mixture-of-experts history encoder plus differentiable world model). Each robot has its own asset, configuration and task package:
+
+- S-Dog: `src/assets/robots/sdog/`, `src/config/sdog/`, `src/tasks/locomotion/sdog_supermimic/`
+- Go2: `src/assets/robots/go2/`, `src/config/go2/`, `src/tasks/locomotion/go2_supermimic/`
+
+## 🎬 Demo
+
+S-Dog `model_20000.pt` played back in closed loop; the command sequence is stand, walk forward, then walk while turning (rendered at 1280×720, downscaled to GIF):
+
+Flat-ground blind velocity tracking:
+
+![S-Dog flat blind velocity tracking](docs/assets/sdog_flat_demo.gif)
+
+Rough terrain (`box_random_grid`, difficulty level 2):
+
+![S-Dog rough terrain](docs/assets/sdog_rough_demo.gif)
+
+## 🤖 Robots and tasks
+
+| Robot | Flat task | Rough terrain task |
 | --- | --- | --- |
-| SuperMimic | `Unitree-Go2-SuperMimic-Flat` | `Unitree-Go2-SuperMimic-Rough` |
+| S-Dog V2.01 | `SDog-SuperMimic-Flat` | `SDog-SuperMimic-Rough` |
+| Unitree Go2 | `Unitree-Go2-SuperMimic-Flat` | `Unitree-Go2-SuperMimic-Rough` |
 
+## 🚀 Quick start
 
-## 🚀 快速开始
-
-环境要求：Linux x86_64、Python 3.11；GPU 训练使用兼容 CUDA 13.0 的 NVIDIA 驱动。以下命令均在仓库根目录执行。
+Requirements: Linux x86_64, Python 3.11; GPU training needs an NVIDIA driver compatible with CUDA 13.0. Run all commands from the repository root.
 
 ```bash
 bash setup.sh --torch-backend cu130
@@ -19,52 +40,82 @@ export PATH="$HOME/.local/bin:$PATH"
 uv run --no-sync python -B tools/check_install.py --device cuda
 ```
 
-安装脚本会准备 uv、Python 和项目虚拟环境。CPU 安装与更多选项见 [安装指南](docs/setup.md)；日常运行保留 `--no-sync`，沿用已安装的后端。
+`setup.sh` prepares uv, Python and the project virtual environment. For CPU-only installs and more options see the [installation guide](docs/setup.md); keep `--no-sync` for everyday runs to reuse the installed backend.
 
-## 🧠 训练
+## 🧠 Training
 
 ```bash
-# SuperMimic：平地盲速度跟踪
+# S-Dog: flat-ground blind velocity tracking
+uv run --no-sync python scripts/train.py SDog-SuperMimic-Flat \
+  --device cuda:0 --num-envs 2048
+
+# Go2: flat-ground blind velocity tracking
 uv run --no-sync python scripts/train.py Unitree-Go2-SuperMimic-Flat \
   --device cuda:0 --num-envs 64 --max-iterations 1000
 ```
 
-粗糙地形使用表中对应的 `Rough` 任务。环境数与训练轮数按资源和实验目标调整；SuperMimic 至少使用 2 个并行环境，其他训练预算见 [任务指南](docs/go2_supermimic.md)。
+Use the corresponding `Rough` task for uneven terrain. Environment count and iteration budget follow your hardware and experiment target; SuperMimic needs at least two parallel environments.
 
-默认产物目录：
+Default artifact directories:
 
-- **SuperMimic**：`logs/supermimic/go2_supermimic/<运行标识>/`
+- **S-Dog**: `logs/supermimic/sdog_supermimic/<run id>/`
+- **Go2**: `logs/supermimic/go2_supermimic/<run id>/`
 
-## 🎮 策略播放
+## 🎮 Playback
 
-将检查点路径替换为实际文件，并选择与训练一致的任务：
+Replace the checkpoint path with a real file and select the task matching the training run:
 
 ```bash
-# 播放 SuperMimic 策略
-uv run --no-sync python scripts/play.py Unitree-Go2-SuperMimic-Flat \
-  --checkpoint-file '<实验目录>/model_1000.pt' --num-envs 1
+uv run --no-sync python scripts/play.py SDog-SuperMimic-Flat \
+  --checkpoint-file '<run dir>/model_1000.pt' --num-envs 1
 ```
 
-查看器默认自动选择 MuJoCo 窗口或 Viser 浏览器界面，也可通过 `--viewer native` / `--viewer viser` 指定。添加 `--video True` 可将录像保存到实验目录的 `videos/play/`。
+The viewer picks a native MuJoCo window or the Viser browser UI automatically; force one with `--viewer native` or `--viewer viser`. Add `--video True` to save a recording under `videos/play/` in the run directory.
 
-没有检查点时，可用 `--agent zero --num-envs 1` 查看环境。SuperMimic 播放需要保留检查点同目录的 `task_config.json`。完整参数可在训练或播放命令后添加 `--help` 查看。
+Without a checkpoint, `--agent zero --num-envs 1` opens the environment with zero actions. SuperMimic playback requires the `task_config.json` saved next to the checkpoint. Append `--help` to any train or play command for the full option list.
 
-## 项目结构
+## 📊 Baseline comparison (Go2 vs S-Dog)
+
+Both robots were trained with the identical SuperMimic recipe: 4096 environments, seed 0, 20000 iterations, 204.8M environment steps in total, and identical rewards, command ranges, terrain and domain randomization. Only the robot asset and configuration differ.
+
+| Run | Wall time | Linear velocity RMSE | Yaw rate RMSE | Mean terrain level |
+| --- | --- | --- | --- | --- |
+| S-Dog Flat | 50.8 min | 0.145 | 0.178 | – |
+| Go2 Flat | 52.8 min | 0.145 | 0.140 | – |
+| S-Dog Rough | 62.6 min | 0.297 | 0.263 | 3.41 |
+| Go2 Rough | 79.0 min | 0.322 | 0.232 | 3.45 |
+
+Per-level rough-terrain evaluation (64 environments × 1000 control steps, i.e. one full 20 s episode per level, random terrain family):
+
+| Terrain level | 0 | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| S-Dog falls | 0 | 0 | 0 | 0 | 0 | 0 |
+| S-Dog planar tracking MSE | 0.027 | 0.027 | 0.027 | 0.047 | 0.058 | 0.084 |
+| Go2 falls | 0 | 0 | 1 | 0 | 0 | 0 |
+| Go2 planar tracking MSE | 0.030 | 0.030 | 0.035 | 0.049 | 0.075 | 0.105 |
+
+![Rough terrain training curves](docs/assets/compare_rough_curves.png)
+
+![Per-level tracking error](docs/assets/compare_level_tracking.png)
+
+Read this as *no regression*, not as a ranking: flat-ground linear tracking is identical, Go2 is slightly better on yaw tracking and total reward, S-Dog is slightly better on every rough-terrain level. Differences are within single-seed noise, `reward` mixes robot-dependent quantities (torque, mass, velocity distribution) and must not be compared across robots, and the Go2 rough run shared the GPU with the Go2 flat run for part of its wall time.
+
+## Project structure
 
 ```text
-src/tasks/   # 任务环境、奖励与课程
-src/config/  # 机器人与任务配置
-src/assets/  # 机器人模型与场景资源
-agents/      # SuperMimic 算法
-scripts/     # 训练与播放入口
-tools/       # 训练环境安装与检查
-docs/        # 安装与任务用法
+src/tasks/   # task environments, rewards and curricula
+src/config/  # robot and task configuration
+src/assets/  # robot models and scene resources
+agents/      # SuperMimic algorithm
+scripts/     # training and playback entry points
+tools/       # environment setup and checks
+docs/        # installation and task documentation
 ```
 
-## 文档与许可
+## Docs and license
 
-- [SuperMimic 任务指南](docs/go2_supermimic.md)：配置、续训、评估与导出。
-- [算法说明](agents/README.md)：算法组件、接口与来源。
-- [Go2 配置](src/config/go2/)：机器人、控制与任务参数。
+- [Algorithm notes](agents/README.md): components, interfaces and provenance.
+- [S-Dog configuration](src/config/sdog/): robot, control and task parameters.
+- [Go2 configuration](src/config/go2/): robot, control and task parameters.
 
-项目采用 [MIT 许可](LICENSE)；引入的算法与机器人资产遵循各自目录中的许可及来源说明。
+This project is released under the [MIT License](LICENSE); the copyright notice of the upstream project is preserved. Algorithms and robot assets follow the license and provenance notes shipped with each directory.

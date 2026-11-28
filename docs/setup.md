@@ -2,7 +2,7 @@
 
 文中的本地工作记录位于 `docs/work/`，不随仓库提交。
 
-本项目参考相邻 `legged_wbc_mjlab` 的 uv 安装方式，单独维护依赖声明、锁文件和 `.venv`。当前提供环境安装、检查和 Go2 SuperMimic 训练入口。
+本项目参考相邻 `legged_wbc_mjlab` 的 uv 安装方式，单独维护依赖声明、锁文件和 `.venv`。当前提供环境安装、检查以及 S-Dog、Go2 两套 SuperMimic 训练入口。
 
 ## 环境与版本
 
