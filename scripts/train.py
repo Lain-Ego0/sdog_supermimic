@@ -1,9 +1,10 @@
 # Copyright (c) 2026-2027 zh
 """
 内容：
-    启动 Go2 SuperMimic 训练，仅接受本项目保留的任务标识。
+    启动 S-Dog 或 Go2 SuperMimic 训练，仅接受本项目保留的任务标识。
 
 用法：
+    python scripts/train.py SDog-SuperMimic-Flat --device cuda:0 --num-envs 2048
     python scripts/train.py Unitree-Go2-SuperMimic-Flat --device cuda:0 --num-envs 4096
 """
 
@@ -23,29 +24,29 @@ configure_dependency_warnings()
 
 def _print_help(stream) -> None:
     """显示项目当前支持的训练任务。"""
-    from src.tasks.locomotion.go2_supermimic.config.train_cfg import TASK_MODES
+    from src.tasks.locomotion import task_modes
 
     print(f"usage: {sys.argv[0]} <TASK> [OPTIONS]", file=stream)
     print(f"Run '{sys.argv[0]} <TASK> --help' for task-specific options.", file=stream)
-    print("Available tasks:\n  " + "\n  ".join(sorted(TASK_MODES)), file=stream)
+    print("Available tasks:\n  " + "\n  ".join(sorted(task_modes())), file=stream)
 
 
 def main() -> None:
-    """校验任务标识并调用 SuperMimic 训练入口。"""
-    from src.tasks.locomotion.go2_supermimic.config.train_cfg import TASK_MODES
+    """校验任务标识并调用对应机器人的 SuperMimic 训练入口。"""
+    from src.tasks.locomotion import task_modes
 
     if len(sys.argv) == 1 or sys.argv[1] in {"-h", "--help"}:
         _print_help(sys.stdout)
         return
     task_id = sys.argv[1]
-    if task_id not in TASK_MODES:
+    if task_id not in task_modes():
         print(f"[ERROR] Unsupported training task: {task_id}", file=sys.stderr)
         _print_help(sys.stderr)
         raise SystemExit(2)
 
-    from src.tasks.locomotion.go2_supermimic.cli import train_main
+    from src.tasks.locomotion import task_module
 
-    train_main(task_id, sys.argv[2:])
+    task_module(task_id, "cli").train_main(task_id, sys.argv[2:])
 
 
 if __name__ == "__main__":

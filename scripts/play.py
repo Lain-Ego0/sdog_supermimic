@@ -1,10 +1,10 @@
 # Copyright (c) 2026-2027 zh
 """
 内容：
-    播放 Go2 SuperMimic 检查点，或使用零动作、随机动作查看任务环境。
+    播放 S-Dog 或 Go2 SuperMimic 检查点，或使用零动作、随机动作查看任务环境。
 
 用法：
-    python scripts/play.py Unitree-Go2-SuperMimic-Rough --checkpoint-file logs/supermimic/go2_supermimic/实验目录/model_100.pt
+    python scripts/play.py SDog-SuperMimic-Rough --checkpoint-file logs/supermimic/sdog_supermimic/实验目录/model_100.pt
     python -m scripts.play Unitree-Go2-SuperMimic-Flat --agent zero --num-envs 1 --viewer viser
 """
 
@@ -51,20 +51,20 @@ class PlayConfig:
 
 def _print_help(stream) -> None:
     """显示项目当前支持的播放任务。"""
-    from src.tasks.locomotion.go2_supermimic.config.train_cfg import TASK_MODES
+    from src.tasks.locomotion import task_modes
 
     print(f"usage: {sys.argv[0]} TASK [OPTIONS]", file=stream)
     print(f"Run '{sys.argv[0]} TASK --help' for playback options.", file=stream)
     print("Available tasks:", file=stream)
-    for task in sorted(TASK_MODES):
+    for task in sorted(task_modes()):
         print(f"  {task}", file=stream)
 
 
 def _validate_task(task_id: str) -> None:
     """拒绝项目未提供的播放任务。"""
-    from src.tasks.locomotion.go2_supermimic.config.train_cfg import TASK_MODES
+    from src.tasks.locomotion import task_modes
 
-    if task_id not in TASK_MODES:
+    if task_id not in task_modes():
         raise ValueError(f"Unsupported playback task: {task_id}")
 
 
@@ -114,9 +114,9 @@ def run_play(task_id: str, cfg: PlayConfig) -> None:
     configure_torch_backends()
     device = cfg.device or ("cuda:0" if torch.cuda.is_available() else "cpu")
 
-    from src.tasks.locomotion.go2_supermimic.rl.playback import make_playback_env
+    from src.tasks.locomotion import task_module
 
-    env, policy = make_playback_env(
+    env, policy = task_module(task_id, "rl.playback").make_playback_env(
         task_id, checkpoint_file=checkpoint, agent=cfg.agent, num_envs=cfg.num_envs, device=device,
         video=cfg.video, video_length=cfg.video_length, video_height=cfg.video_height,
         video_width=cfg.video_width, no_terminations=cfg.no_terminations,
@@ -130,14 +130,14 @@ def run_play(task_id: str, cfg: PlayConfig) -> None:
 
 
 def main() -> None:
-    """解析当前唯一支持的 SuperMimic 播放协议。"""
-    from src.tasks.locomotion.go2_supermimic.config.train_cfg import TASK_MODES
+    """解析当前支持的 SuperMimic 播放协议。"""
+    from src.tasks.locomotion import task_modes
 
     if len(sys.argv) == 1 or sys.argv[1] in {"-h", "--help"}:
         _print_help(sys.stdout)
         return
     task_id = sys.argv[1]
-    if task_id not in TASK_MODES:
+    if task_id not in task_modes():
         print(f"[ERROR] Unsupported playback task: {task_id}", file=sys.stderr)
         _print_help(sys.stderr)
         raise SystemExit(2)

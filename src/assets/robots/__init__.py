@@ -5,5 +5,6 @@
 """
 
 from .go2.go2_reference import get_reference_go2_robot_cfg
+from .sdog.sdog_reference import get_sdog_robot_cfg
 
-__all__ = ["get_reference_go2_robot_cfg"]
+__all__ = ["get_reference_go2_robot_cfg", "get_sdog_robot_cfg"]
