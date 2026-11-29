@@ -28,7 +28,10 @@
 | 机器人 | 平地 | 粗糙地形 | Parkour |
 | --- | --- | --- | --- |
 | S-Dog V2.01 | `SDog-SuperMimic-Flat` | `SDog-SuperMimic-Rough` | `SDog-SuperMimic-Parkour` |
+| S-Dog V2.01（旧版盲策略） | `SDog-SuperMimic-Flat-Blind` | `SDog-SuperMimic-Rough-Blind` | – |
 | Unitree Go2 | `Unitree-Go2-SuperMimic-Flat` | `Unitree-Go2-SuperMimic-Rough` | `Unitree-Go2-SuperMimic-Parkour` |
+
+`-Blind` 任务是原来的 `moe_history` 盲策略：47×5 本体观测、无高程图、旧 `supermimic_moe_velocity_v1` 检查点。它们作为显式可选任务保留；上表的高程图任务仍是默认路线。
 
 ## 🚀 快速开始
 
@@ -53,6 +56,10 @@ uv run --no-sync python scripts/train.py SDog-SuperMimic-Rough \
 uv run --no-sync python scripts/train.py SDog-SuperMimic-Parkour \
   --resume '<Rough 实验目录>/model_10000.pt' \
   --device cuda:0 --num-envs 4096 --max-iterations 10000
+
+# 可选：旧版盲策略任务
+uv run --no-sync python scripts/train.py SDog-SuperMimic-Rough-Blind \
+  --device cuda:0 --num-envs 4096 --max-iterations 20000
 ```
 
 `--resume` 默认加载参数并从第 1 轮开始；同阶段续训使用 `--continue-run True`。Parkour 是独立阶段，跨 Rough→Parkour 不要使用 `--continue-run True`。环境数与训练轮数按资源和实验目标调整；SuperMimic 至少使用 2 个并行环境。

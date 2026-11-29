@@ -6,6 +6,8 @@
 
 同一算法同时服务 Go2 与 S-Dog：S-Dog 任务位于 `src/tasks/locomotion/sdog_supermimic/`，集中参数位于 `src/config/sdog/sdog_supermimic_config.py`，任务标识为 `SDog-SuperMimic-Flat/Rough/Parkour`。S-Dog 的运动学、单小腿碰撞几何和 17 N·m 力矩阈值适配见该任务包的 `NOTICE.md`；下文命令以 Go2 为例，替换任务标识即可。
 
+旧版盲策略作为显式可选任务保留：算法副本在 `agents/supermimic_blind/`，S-Dog 任务包在 `src/tasks/locomotion/sdog_supermimic_blind/`，配置为 `src/config/sdog/sdog_blind_config.py`，任务标识为 `SDog-SuperMimic-Flat-Blind/Rough-Blind`。它沿用 47×5 本体观测、`moe_history` 和旧 `supermimic_moe_velocity_v1` 检查点，不与高程图教师共享权重或任务语义。
+
 ## 网络与输入
 
 | 对象 | 规格 |

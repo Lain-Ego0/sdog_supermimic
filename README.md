@@ -28,7 +28,10 @@ Rough terrain (`box_random_grid`, difficulty level 2):
 | Robot | Flat | Rough | Parkour |
 | --- | --- | --- | --- |
 | S-Dog V2.01 | `SDog-SuperMimic-Flat` | `SDog-SuperMimic-Rough` | `SDog-SuperMimic-Parkour` |
+| S-Dog V2.01 (legacy blind) | `SDog-SuperMimic-Flat-Blind` | `SDog-SuperMimic-Rough-Blind` | – |
 | Unitree Go2 | `Unitree-Go2-SuperMimic-Flat` | `Unitree-Go2-SuperMimic-Rough` | `Unitree-Go2-SuperMimic-Parkour` |
+
+The `-Blind` tasks are the previous `moe_history` pipeline: 47×5 proprioception, no heightmap, old `supermimic_moe_velocity_v1` checkpoints. They are kept as explicit optional tasks; the heightmap tasks above remain the default.
 
 ## 🚀 Quick start
 
@@ -53,6 +56,10 @@ uv run --no-sync python scripts/train.py SDog-SuperMimic-Rough \
 uv run --no-sync python scripts/train.py SDog-SuperMimic-Parkour \
   --resume '<rough run>/model_10000.pt' \
   --device cuda:0 --num-envs 4096 --max-iterations 10000
+
+# Optional legacy blind tasks (old moe_history pipeline)
+uv run --no-sync python scripts/train.py SDog-SuperMimic-Rough-Blind \
+  --device cuda:0 --num-envs 4096 --max-iterations 20000
 ```
 
 `--resume` loads model parameters and starts from iteration 1 by default; `--continue-run True` continues the iteration counter within the same stage. Parkour is a separate stage: do not use `--continue-run True` across Rough→Parkour. Environment count and iteration budget follow your hardware and experiment target; SuperMimic needs at least two parallel environments.
