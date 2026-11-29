@@ -1,28 +1,28 @@
 <!-- Copyright (c) 2026-2027 zh -->
 
-# S-Dog SuperMimic 任务来源
+# S-Dog PROOF 教师任务来源
 
-当前任务由 `mdp/reference_task.py`、`reference_state.py`、`reference_rewards.py`、`commands.py`、`gait_rewards.py`、`rl/world_model.py` 与集中配置定义。默认使用8专家历史结构，每专家输出32维潜特征＋3维当前机身线速度；SuperMimic想象BPTT与真实速度MSE共同训练。命令／接触奖励沿用HIM来源，不包含CTS教师或蒸馏。配置见 `src/config/sdog/sdog_supermimic_config.py`，任务入口见 `scripts/train.py`。
+本任务包以 [quadruped_supermimic@heightmap](https://github.com/kkmjj0721/quadruped_supermimic/tree/heightmap)（`cea7921`）的 Go2 高程图教师包为骨架，替换为 S-Dog V2.01 的资产与配置。教师结构与普通地形奖励基准为 [proof-loco@ae910b8](https://github.com/syw-robotics/proof-loco/tree/ae910b821d635f04226489df80bdd77d1d7b0b82)；二阶段 Parkour 地形与配方同样来自该提交。
 
-| 来源 | 固定版本与实际位置 | 采用内容与差异 |
-| --- | --- | --- |
-| SuperMimic 英文论文 | [本地 v1](../../../../paper/SuperMimic_2610.28480v1.pdf)，§3、公式1～3、表A.6 | 世界模型/BPTT方法及速度任务奖励的初始依据；当前按用户要求改为body平移、偏航分母0.25并移除新训练侧倾。无动作模仿先验，不能宣称复现论文速度实验成绩 |
-| 指定 Go2 实现（任务协议来源，机器人已换为 S-Dog） | [Zhengtianjin/go2-supermimic](https://github.com/Zhengtianjin/go2-supermimic/tree/d9eee9b3f248e5300e636c433255db2c1c3e086a)，`supermimic/{train,world_model,buffer,imagine}.py`、`env/{env_cfg,terrains}.py`、`target/terrain.py`、`robot/go2.py` | 参考状态/位姿增量、训练算法与预算、倾角终止、地形／课程／随机化；原追逐/闪避改为盲速度任务，actor改MoE。当前模型输入239含编码器偏置及52维瞬时辅助量，输出125；动作比例保留用户当前按关节类型的显式设置。算法来源及差异见 [算法说明](../../../../agents/supermimic/NOTICE.md) |
-| S-Dog 机器人资产 | 本地 ROS 包 `S-DOG-V2.01-URDF V1.0 20251117`（`sdog_rl_lab/assets/sdog/sdog2.xml` + 17 个 OBJ，BSD） | 由源 MJCF 改写：base 重命名、腿顺序对齐任务、几何命名、足端球体碰撞、足端与 IMU site、传感器；来源、许可与修改清单见 [资产说明](../../../../src/assets/robots/sdog/REFERENCE_NOTICE.md) |
-| S-Dog 内置位置执行器 | `sdog_rl_lab/source/go2_rl_lab/go2_rl_lab/assets/sdog.py`、`sdog_actuator.py`（RS02：17 N·m、42.935 rad/s） | 使用 `BuiltinPositionActuatorCfg`：stiffness 25、damping 0.5、effort_limit 17 N·m、armature 0.01、延迟 0–4；源配置的 torque-speed 包络与执行器 friction 未建模 |
-| 地形难度升降 | 同提交 `go2_him/go2_him_env_cfg.py:497`、转导的 `ri_4438_him/mdp/curriculums.py:terrain_levels_vel`、`mdp/velocity_command.py:HeadingHoldVelocityCommand`及MjLab1.6 `TerrainEntity.update_env_origins` | 仅迁入按行走表现升降、命令距离积分及最高级随机回落；保留当前Ri-5036地形布局和零级起点，不迁入速度课程。真实adapter在命令推进前结算，沿用本项目forward后终态位置读取；不宣称与来源完整物理轨迹数值相同 |
-| HIM命令及接触奖励 | `/home/sunteng/projects/legged_wbc_mjlab`，`e6209ec3d910b57673d5cbba1d3ca798a7fa3113`；`go2_him/config/env_cfgs.py`、`ri_4438_him/mdp/{rewards,gait,velocity_command}.py` 和 MjLab1.6 `velocity_command.py` | 用户指定的周期／权重、逐脚接触相位与当前时长评分、heading采样逻辑；4–12秒重采样、无速度课程。新训练vx/vy恢复来源的±1范围，原±4实验仅保留在冻结归档中；heading反馈增益保留。真实端读取原生接触计时；想象端共用世界模型受监督的found概率并连续计时，属于本项目可微适配 |
-| 策略相位 | `/home/sunteng/projects/legged_wbc_mjlab@4eb8fcf71124b20ed4a1154b6c724ba962a424f8`，`ri_4438_him/mdp/observations.py:phase`与`gait.py:gait_phase` | 新训练在原45维末尾追加sin／cos，与现有步态周期和站立门控共用时钟；HIM相位在command后且使用6帧，本项目追加末尾、使用5帧与SuperMimic，不宣称完整HIM复现。该版本实际未启用足高奖励，本项目不增加足高目标 |
-| 姿态奖励 | 同一仓库 `go2_ppo/mdp/rewards.py:variable_posture`、`go2_ppo/config/env_cfgs.py` | 按命令速度选逐关节std的指数奖励，保留本项目默认姿态，不移入HIM地形容差版本 |
-| 垂向速度／倾斜／动作二阶差分 | 同一仓库 `ri_4438_him/mdp/rewards.py:lin_vel_z/body_orientation_l2`，来源安装的MjLab1.6 `envs/mdp/rewards.py:action_acc_l2`、`managers/action_manager.py:process_action/reset` | 使用body-z速度平方、机身重力xy平方和、未缩放动作二阶差分平方和。权重按用户要求-2／-.2／-.01；记忆42保留前两步动作，critic另含瞬时辅助量 |
-| 站立／足端滑移／关节加速度 | 同一仓库 `go2_him/go2_him_env_cfg.py`、`ri_4438_him/mdp/rewards.py:stand_still`；来源MjLab1.6 `tasks/velocity/mdp/rewards.py:feet_slip`、`envs/mdp/rewards.py:joint_acc_l2` | 当前权重-2.0／-.1／-2.5e-7，其中站立权重按用户要求覆盖来源-.5；站立／滑移命令阈值均.1。真实端使用默认角平方偏差、世界瞬时足速与found、qacc；想象端使用扩展连续量与sigmoid接触概率，接触logit归一化固定0／1。当前adapter最后forward后的读取与原生manager前的计算时序不同，不宣称轨迹数值等价；新增头与概率监督属于本项目适配，非论文原有结构 |
-| 站立关节速度 | 来源安装的MjLab1.6 `envs/mdp/rewards.py:joint_vel_l2`；本项目 `mdp/reference_rewards.py:stand_still_joint_vel_l2` | 复用关节速度平方和公式，新增与站立角度项相同的起点命令门控；−0.1是本项目待训练验证的初值，不是来源推荐权重。真实／想象复用原有关节速度状态，不增加模型维度 |
-| 绊脚／关节力矩 | `/home/sunteng/projects/legged_wbc_mjlab@4eb8fcf71124b20ed4a1154b6c724ba962a424f8`，`go2_him/go2_him_env_cfg.py:407,481`、转导的 `ri_4438_him/mdp/rewards.py:488` 及来源MjLab1.6 `envs/mdp/rewards.py:32` | 按用户指定权重−.1／−2e−5与比值5：任一脚世界净接触力xy模长严格大于5倍竖直力绝对值；实际actuator_force平方和。真实端采集力，想象端预测下一绝对力并共用公式；硬绊脚无直接局部梯度，不擅自软化。新增24个连续辅助量属于本项目模型适配，预测质量与控制效果未验证；历史97／234协议仅保留在冻结归档中 |
-| 腿部碰撞 | 同一提交 `go2_him/go2_him_env_cfg.py:465`、`config/env_cfgs.py:97` 与来源MjLab1.6 `tasks/velocity/mdp/terminations.py:illegal_contact` | 权重−1、力阈值1 N、逐环境any硬判定。传感器沿用none／单槽／单帧历史，匹配本项目小腿几何体时允许collision后的数字；仅腿部对地，不含足端和自碰。真实端将历史力模最大值压为一个N单位辅助量，想象端连续预测该量并共用严格大于阈值的公式，无直接局部梯度，不替换成概率奖励；当前v7物理125／critic262，历史v4／v5／v6协议和奖励仅保留在冻结归档中，预测与控制效果待验证 |
-| 机体系倾转角速度 | 同一HIM提交 `ri_4438_him/mdp/rewards.py:88` 的 `body_angular_velocity_penalty` | 按用户后续要求，新默认 `body_ang_vel` 直接计算body角速度xy平方和，权重−.05不变；历史独立paper实验保留原定义；物理／actor／critic宽度不变 |
-| 机体系平移／角动量／髋关节／落地 | `legged_wbc_mjlab@4eb8fcf71124b20ed4a1154b6c724ba962a424f8`，`ri_4438_him/mdp/rewards.py:26,79,413`、MjLab1.6 `tasks/velocity/mdp/rewards.py:356`与`ContactSensor.compute_first_contact` | 平移按body-xy，偏航仅按用户要求将分母改0.25、仍world-z；新增三项权重沿用来源−.025／−.5／−.002。角动量取既有root_angmom并旋转到heading，norm²严格不变；髋项保留侧移／偏航门控。真实落地保留硬时间窗口；想象按用户确认用条件时长及接触概率加权，是代理而非严格无偏期望。新增3维连续头后物理125／critic262；当前速度监督主线使用独立新格式；旧实验保留在冻结归档中，效果未训练验证 |
-| MjLab / MuJoCo | 本机 MjLab1.6.0、MuJoCo3.11.0、MuJoCo-Warp3.11.0；参考本地环境MuJoCo3.17.0、MuJoCo-Warp3.13.0 | 参数与算法按参考；来源依赖未固定MuJoCo/Warp版本，不能声称两环境轨迹数值一致。当前Warp无来源的迭代告警位，省略对应纯日志startup事件，不增加兼容回退。终端摘要保留当前格式 |
+| 本项目位置 | 上游/参考位置 | 对齐内容及 S-Dog 适配 |
+|---|---|---|
+| `mdp/reference_task.py`、`state_spec.py` | 参考 Go2 包同名文件 | 10帧45维本体、当前162点高程、80维特权状态＋高程162＋main式任务记忆43，总285；关节顺序 FL/FR/RL/RR × hip/thigh/calf 与 S-Dog 资产一致。 |
+| `mdp/reference_kinematics.py` | 参考 Go2 包同名文件、BlinkMimic `d264658` | S-Dog 每足是独立焊接刚体，按完整刚体树递推，并新增 `foot_yaw`、`foot_volume_points`；不假设 Go2 的13刚体结构。 |
+| `mdp/reference_rewards.py`、配置 | 参考 Go2 包及 `proof-loco@ae910b8` | 普通地形23项、Parkour 23项权重沿用参考；力矩软限幅的 `torque_limit_nominal` 按 RS02 峰值改为 17 N·m，其余阈值保持参考值。 |
+| `mdp/terrains.py` | 原 Ri-5036 HIM 地形与 PROOF 地形配置 | 保留原有地形并追加正反金字塔斜坡；S-Dog 高程扫描采用参考的 9×18、1.7×0.8 m、0.1 m。 |
+| `mdp/parkour.py`、`parkour_terrains.py` | 参考 Go2 包同名文件、`proof-loco@ae910b8` | 读取 `src/assets/terrains/proof_parkour_17.npz` 的十族地形；离线几何与许可位于 `tools/parkour_terrain/`。 |
+| `sdog_supermimic_env_cfg.py` | 参考 `go_supermimic_env_cfg.py` | 传感器、执行器、初始位姿换为 S-Dog；小腿碰撞每腿1个几何体，任务按腿聚合并兼容参考的每腿2个。 |
+| `rl/*` | 参考 Go2 包同名文件 | 训练/播放/检查点接口保持一致；检查点任务键为 `sdog_task`，日志目录为 `sdog_supermimic`。 |
 
-失败终止惩罚参考 `legged_wbc_mjlab` 工作区（HEAD `e148f2c13a2d118de8d41b1f9d9274316ac3d8fe`）的 `src/tasks/locomotion/go2_him/go2_him_env_cfg.py:402` 及 MjLab 1.6 的 `envs/mdp/rewards.py:is_terminated`。本项目真实端使用任务失败标记，正常超时不罚；想象端沿用已有软失败概率并保留梯度。两端统一按配置权重乘一次控制周期；新训练共22项奖励，历史未启用该项的实验仅保留在冻结归档中。参考项的引入不代表已验证训练收益。
+S-Dog 资产、PD、动作尺度、默认站姿与自碰撞设置沿用本项目原有 S-Dog 接入（见 `src/assets/robots/sdog/REFERENCE_NOTICE.md`）。参考实现为 IsaacLab3／PhysX，本项目为 MjLab1.6／MuJoCo；不将代码对拍或短时训练当作作者性能复现或真机验证。
 
-短流程只验证实现与运行接口，不能证明长期行走收敛、论文性能或真机部署效果。当前任务和验证范围见 [任务说明](../../../../docs/sdog_supermimic.md)。
+## 机器人差异
+
+- 自碰撞关闭：碰撞几何 `conaffinity=2`，只与地形碰撞。
+- 每条小腿仅一个碰撞几何体；非期望接触按腿净力聚合。
+- 默认站姿：base z=0.27 m，髋 ±0.1，大腿 FL/RL=-0.9、FR/RR=+0.9，小腿 FL/RL=+1.8、FR/RR=-1.8。
+- 力矩软限幅名义值 17 N·m；base 质量随机化 ±1.0 kg。
+
+## 许可
+
+算法、加速与第三方许可见 [算法来源说明](../../../../agents/supermimic/NOTICE.md)；MjLab 手动重置适配的 Apache-2.0 副本见 `rl/LICENSE_mjlab`，BlinkMimic 运动学许可见 `mdp/LICENSE_blinkmimic`。Parkour 离线地形构建器自带 `tools/parkour_terrain/LICENSE_LocoLab`。

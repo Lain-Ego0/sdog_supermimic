@@ -1,12 +1,11 @@
 # Copyright (c) 2026-2027 zh
 """
 内容：
-    装配S-Dog盲策略播放，维护本体历史、课程快照和查看器的完整／部分重置。
+    装配S-Dog高程教师播放，维护本体历史、课程快照和查看器的完整／部分重置。
 """
 
 from __future__ import annotations
 
-from copy import deepcopy
 from pathlib import Path
 
 import torch
@@ -14,7 +13,6 @@ from mjlab.managers.command_manager import NullCommandManager
 from mjlab.utils.wrappers import VideoRecorder
 
 from agents.supermimic.interfaces import append_history
-from src.config.sdog.sdog_supermimic_config import SdogCfg
 
 from ..config.train_cfg import TASK_MODES
 from .checkpoints import build_playback_policy, load_playback_source
@@ -29,6 +27,27 @@ class _PlaybackTransitionAdapter(SdogTransitionAdapter):
             self.terrain_curriculum.family_ids[ids] = torch.randint(self.map.cols, (ids.numel(),), device=self.device)
             self.terrain_curriculum.levels[ids] = torch.randint(self.map.rows, (ids.numel(),), device=self.device)
         super()._set_origins(ids)
+
+
+class _PlaybackHeightmapVisualizer:
+    """把教师实际使用的高程采样网格显示为地面上的青色点。"""
+
+    def __init__(self, adapter):
+        self.adapter = adapter
+
+    @torch.no_grad()
+    def debug_vis(self, visualizer):
+        task = self.adapter.task
+        state = self.adapter.get_state()
+        positions, yaws = task.world_position(state), task.yaw(state)
+        x, y = task.scan_points.unbind(-1)
+        for env_idx in visualizer.get_env_indices(self.adapter.num_envs):
+            yaw = yaws[env_idx]
+            xy = torch.stack((yaw.cos() * x - yaw.sin() * y,
+                              yaw.sin() * x + yaw.cos() * y), -1) + positions[env_idx, :2]
+            points = torch.cat((xy, task.surface_height(xy)[:, None]), -1).cpu().numpy()
+            for point in points:
+                visualizer.add_sphere(point, radius=0.5 * visualizer.meansize, color=(0., 1., 1., 1.))
 
 
 class _PlaybackRewardManager:
@@ -109,7 +128,7 @@ class _PlaybackCommandManager(NullCommandManager):
 
 
 class SuperMimicVideoRecorder(VideoRecorder):
-    """显式转发盲策略观测，避免继承的原生manager读取绕过历史适配。"""
+    """显式转发教师策略观测，避免继承的原生manager读取绕过历史适配。"""
 
     def get_observations(self):
         return self._wrapped_env.get_observations()
@@ -122,6 +141,7 @@ class SuperMimicPlayEnv:
         self.adapter = adapter
         self.command_manager = _PlaybackCommandManager(adapter)
         self.reward_manager = _PlaybackRewardManager(adapter)
+        adapter.raw_env.manager_visualizers["heightmap"] = _PlaybackHeightmapVisualizer(adapter)
         self._observation = None
         self._history = None
 
@@ -157,10 +177,11 @@ class SuperMimicPlayEnv:
             self._history[:, -1] = self._observation
 
     def get_observations(self):
-        if self._history is None:
-            raise RuntimeError("Reset the SuperMimic playback environment before observing")
         self._update_commands()
-        return {"observation": self._observation, "history": self._history}
+        state = self.adapter.get_state()
+        return {"observation": self._observation, "history": self._history,
+                "heightmap": self.adapter.task.actor_heightmap(state),
+                "exteroceptive_mask": self.adapter.task.actor_mask(state)}
 
     @torch.no_grad()
     def step(self, actions):
@@ -185,15 +206,6 @@ def _restore_curriculum(adapter, checkpoint):
     saved = checkpoint["sdog_task"]["curriculum"]
     terrain = saved["terrain"]
     families, levels = terrain["family_ids"], terrain["levels"]
-    if (not isinstance(families, torch.Tensor) or not isinstance(levels, torch.Tensor)
-            or families.ndim != 1 or families.numel() == 0 or levels.shape != families.shape
-            or families.dtype != torch.long or levels.dtype != torch.long):
-        raise ValueError("Invalid saved terrain curriculum tensors")
-    counts = torch.tensor(adapter.map.level_counts, dtype=torch.long, device=families.device)
-    if (families < 0).any() or (families >= counts.numel()).any():
-        raise ValueError("Invalid saved terrain family IDs")
-    if (levels < 0).any() or (levels >= counts[families]).any():
-        raise ValueError("Invalid saved terrain levels")
     rows = torch.arange(adapter.num_envs, device=families.device) % families.numel()
     adapter.terrain_curriculum.family_ids.copy_(families[rows].to(adapter.device))
     adapter.load_curriculum_state_dict({
@@ -204,63 +216,49 @@ def _restore_curriculum(adapter, checkpoint):
 
 def make_playback(task_id, *, checkpoint_file=None, agent="trained", num_envs=None, device="cpu",
                   render_mode=None, video_height=None, video_width=None, no_terminations=False):
-    """返回已重置的播放环境与确定性盲策略策略，不创建训练组件。"""
-    if task_id not in TASK_MODES:
-        raise ValueError(f"Unknown S-Dog SuperMimic task: {task_id}")
-    if agent not in ("trained", "zero", "random"):
-        raise ValueError(f"Unsupported agent mode: {agent}")
+    """返回已重置的播放环境与确定性高程教师策略，不创建训练组件。"""
+    task_mode = TASK_MODES[task_id]
+    dummy_action = {"trained": None, "zero": torch.zeros, "random": torch.rand}[agent]
     source = load_playback_source(task_id, checkpoint_file) if agent == "trained" else None
-    cfg = deepcopy(source.cfg) if source is not None else SdogCfg()
-    cfg.terrain.mode = TASK_MODES[task_id]
-    cfg.env.num_envs = num_envs if num_envs is not None else 1
-    torch.manual_seed(cfg.env.seed)
+    cfg = source.cfg if source is not None else None
+    restore_curriculum = source is not None and source.cfg.terrain.mode == task_mode
     adapter = _PlaybackTransitionAdapter(
-        cfg, device=device, play=True, render_mode=render_mode, video_height=video_height,
+        cfg, device=device, play=True, terrain_mode=task_mode, num_envs=num_envs if num_envs is not None else 1,
+        render_mode=render_mode, video_height=video_height,
         video_width=video_width, no_terminations=no_terminations,
     )
-    try:
-        model = build_playback_policy(source, adapter) if source is not None else None
-        if source is not None:
-            _restore_curriculum(adapter, source.checkpoint)
-        env = SuperMimicPlayEnv(adapter)
-        env.reset()
+    model = build_playback_policy(source, adapter) if source is not None else None
+    if restore_curriculum:
+        _restore_curriculum(adapter, source.checkpoint)
+    env = SuperMimicPlayEnv(adapter)
+    env.reset()
 
-        @torch.no_grad()
-        def policy(observations):
-            if model is not None:
-                return model(observations["history"])
-            shape = (adapter.num_envs, adapter.task.spec.action_dim)
-            if agent == "zero":
-                return torch.zeros(shape, device=adapter.device)
-            return 2 * torch.rand(shape, device=adapter.device) - 1
+    @torch.no_grad()
+    def policy(observations):
+        if model is not None:
+            return model(observations["history"], observations["heightmap"], observations["exteroceptive_mask"])
+        shape = (adapter.num_envs, adapter.task.spec.action_dim)
+        actions = dummy_action(shape, device=adapter.device)
+        return actions if agent == "zero" else 2 * actions - 1
 
-        return env, policy
-    except BaseException:
-        adapter.close()
-        raise
+    return env, policy
 
 
 def make_playback_env(task_id, *, checkpoint_file=None, agent="trained", num_envs=None, device="cpu",
                       video=False, video_length=200, video_height=None, video_width=None,
                       no_terminations=False):
-    """在播放环境外按需装配录像；录像器不可用时关闭已建环境并继续抛出。"""
+    """在播放环境外按需装配录像。"""
     checkpoint = Path(checkpoint_file).expanduser().resolve() if checkpoint_file is not None else None
-    record_video = checkpoint is not None and video
-    if video and checkpoint is None:
-        print("[WARN] Video recording with dummy agents is disabled (no checkpoint/log_dir).")
     env, policy = make_playback(
         task_id, checkpoint_file=checkpoint, agent=agent, num_envs=num_envs, device=device,
-        render_mode="rgb_array" if record_video else None, video_height=video_height,
+        render_mode="rgb_array" if video else None, video_height=video_height,
         video_width=video_width, no_terminations=no_terminations,
     )
-    if not record_video:
+    if not video:
         return env, policy
-    try:
-        recorder = SuperMimicVideoRecorder(env, video_folder=checkpoint.parent / "videos" / "play",
-                                           step_trigger=lambda step: step == 0,
-                                           video_length=video_length, disable_logger=True)
-    except BaseException:
-        env.close()
-        raise
+    video_root = checkpoint.parent if checkpoint is not None else Path.cwd()
+    recorder = SuperMimicVideoRecorder(env, video_folder=video_root / "videos" / "play",
+                                       step_trigger=lambda step: step == 0,
+                                       video_length=video_length, disable_logger=True)
     print("[INFO] Recording videos during play.")
     return recorder, policy

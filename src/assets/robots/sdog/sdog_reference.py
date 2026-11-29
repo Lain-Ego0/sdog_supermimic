@@ -51,8 +51,8 @@ def _make_collision_cfg(collision_cfg) -> CollisionCfg:
         friction={foot_regex: tuple(collision_cfg.foot_friction)},
         solref=tuple(collision_cfg.solref),
         contype=1,
-        # 地形几何为默认1/1，2只匹配地形conttype，机器人几何之间因此互不碰撞。
-        conaffinity=2,
+        # 关闭自碰撞时conaffinity=2只匹配地形conttype；开启时与Go2参考一致为1/1。
+        conaffinity=1 if collision_cfg.enable_self_collision else 2,
     )
 
 

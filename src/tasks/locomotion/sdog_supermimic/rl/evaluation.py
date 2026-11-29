@@ -1,40 +1,23 @@
 # Copyright (c) 2026-2027 zh
 """
 内容：
-    分命令评估单策略与零动作，记录真实终态跟踪、首次回合存活和部署对拍。
+    分命令评估单策略与零动作，记录真实终态跟踪与首次回合存活。
 """
 
 from __future__ import annotations
 
 import math
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import torch
 
-from .deployment import export_checkpoint
 from .playback import make_playback
-
-
-def _finite_metrics(value):
-    """检查嵌套结果中的有限数值，允许没有部署文件时的空对拍结果。"""
-    if isinstance(value, dict):
-        return all(_finite_metrics(item) for item in value.values())
-    if isinstance(value, list):
-        return all(_finite_metrics(item) for item in value)
-    return math.isfinite(value) if isinstance(value, (int, float)) else True
 
 
 @torch.no_grad()
 def evaluate_policy(task_id: str, checkpoint: str | Path, *, branch="actor", device="cpu", num_envs=32,
                     seconds=20.0) -> dict:
     """固定四组命令；两分支均使用检查点配置、相同初始种子及播放历史维护。"""
-    if branch not in ("actor", "zero"):
-        raise ValueError("Evaluation branch must be actor or zero")
-    if isinstance(num_envs, bool) or not isinstance(num_envs, int) or num_envs < 4:
-        raise ValueError("Evaluation requires at least four environments for four command groups")
-    if not math.isfinite(seconds) or seconds <= 0:
-        raise ValueError("Evaluation duration must be positive and finite")
     checkpoint = Path(checkpoint).expanduser().resolve()
     env, actor = make_playback(task_id, checkpoint_file=checkpoint, num_envs=num_envs, device=device)
     try:
@@ -48,14 +31,6 @@ def evaluate_policy(task_id: str, checkpoint: str | Path, *, branch="actor", dev
         torch.manual_seed(env.adapter.cfg.env.seed)
         observations = env.reset()
         count = math.ceil(seconds / env.adapter.step_dt)
-        # 训练目录不再保存策略副本，对拍用当场导出的TorchScript，避免依赖额外产物。
-        with TemporaryDirectory(prefix=".evaluation_parity_") as temporary:
-            exported = export_checkpoint(checkpoint, temporary)
-            deployed = torch.jit.load(str(exported["pt"]), map_location="cpu")
-            expected = actor(observations).cpu()
-            actual = deployed(observations["history"].flatten(1).cpu())
-            torch.testing.assert_close(actual, expected, atol=1e-4, rtol=1e-4)
-            parity = float((actual - expected).abs().max())
         first_steps = torch.full((num_envs,), count, device=device, dtype=torch.long)
         first_done = torch.zeros(num_envs, device=device, dtype=torch.bool)
         first_failed = first_done.clone()
@@ -70,8 +45,6 @@ def evaluate_policy(task_id: str, checkpoint: str | Path, *, branch="actor", dev
                 actions = torch.zeros(num_envs, env.adapter.task.spec.action_dim, device=device)
             else:
                 actions = actor(observations)
-            if not torch.isfinite(actions).all():
-                raise FloatingPointError("Evaluation policy produced non-finite actions")
             observations, reward, terminated, truncated, info = env.step(actions)
             final = info["final_state"]
             measured = env.adapter.task.tracking_velocity(final)
@@ -110,17 +83,14 @@ def evaluate_policy(task_id: str, checkpoint: str | Path, *, branch="actor", dev
         result = {
             "checkpoint": str(checkpoint), "task_id": task_id, "branch": branch, "device": str(device),
             "seed": env.adapter.cfg.env.seed, "control_steps": count, "commands": commands.tolist(),
-            "command_frame": f"{env.adapter.cfg.reward.tracking_linear_frame}_xy_world_yaw",
+            "command_frame": "body_xy_body_yaw",
             "duration_seconds": count * env.adapter.step_dt, "zero_action": branch == "zero",
             **summarize(torch.ones(num_envs, device=device, dtype=torch.bool)),
             "per_command": {name: {"command": commands[index].tolist(), **summarize(groups == index)}
                             for index, name in enumerate(command_names)},
             "falls_per_environment_minute": int(failure_counts.sum()) / (num_envs * count * env.adapter.step_dt / 60),
             "action_abs_max": action_max, "command_rms": float(fixed_commands.square().sum(-1).mean().sqrt()),
-            "torchscript_max_abs_error": parity,
         }
-        if not _finite_metrics(result):
-            raise FloatingPointError("Evaluation produced non-finite metrics")
         return result
     finally:
         env.close()

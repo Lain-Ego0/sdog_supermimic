@@ -14,10 +14,9 @@
        改由 mjlab 的 BuiltinPositionActuatorCfg 生成；
     7. 保留源惯量、关节 range/axis/damping/armature/frictionloss 与父子结构及 body pos/quat，
        关节零位保持 qpos0=0（不加 ref）；
-    8. base 凸包与大腿凸包在髋关节处重叠（标称站姿约 14 mm，关节行程内最大约 21 mm），
-       而 MuJoCo 只自动屏蔽父子刚体对，因此补充 base 与四条大腿的 <contact><exclude>；
-       源 ROS 模型以 contype=2/conaffinity=1 整体关闭自碰撞，本项目碰撞配置为
-       contype=conaffinity=1，故在此显式排除该跨级刚体对；
+    8. base 凸包与大腿凸包在髋关节处重叠（标称站姿约 14 mm，关节行程内最大约 21 mm）；
+       本项目通过 CollisionCfg 的 conaffinity=2 关闭机器人自碰撞、只保留地形碰撞，
+       因此不添加 base 与大腿的 <contact><exclude>，也不使用源模型的 contype/conaffinity；
     9. 不引入 keyframe、option、camera、light。
 -->
 <mujoco model="sdog">

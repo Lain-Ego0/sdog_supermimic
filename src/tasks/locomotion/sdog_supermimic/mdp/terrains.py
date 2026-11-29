@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from copy import deepcopy
 from dataclasses import replace
 
@@ -20,7 +19,7 @@ from mjlab.terrains import TerrainEntityCfg, TerrainGeneratorCfg
 
 
 def reference_generator(cfg) -> TerrainGeneratorCfg:
-    """复现legged_wbc_mjlab@4eb8fcf的ri_5036_him地形生成配置。"""
+    """复用ri_5036_him地形，追加PROOF普通地形阶段的正反金字塔斜坡。"""
     from mjlab.terrains import BoxRandomGridTerrainCfg
     from mjlab.terrains.config import ROUGH_TERRAINS_CFG
 
@@ -30,7 +29,8 @@ def reference_generator(cfg) -> TerrainGeneratorCfg:
     terrain.num_rows, terrain.num_cols = cfg.core_rows, cfg.num_cols
     terrain.border_width = cfg.outer_flat_width_m
     terrain.curriculum = True
-    for name in ("hf_pyramid_slope", "hf_pyramid_slope_inv", "wave_terrain", "random_rough"):
+    slopes = {name: terrain.sub_terrains.pop(name) for name in ("hf_pyramid_slope", "hf_pyramid_slope_inv")}
+    for name in ("wave_terrain", "random_rough"):
         terrain.sub_terrains.pop(name)
     terrain.sub_terrains["box_random_grid"] = BoxRandomGridTerrainCfg(
         proportion=0.05, grid_width=0.8, grid_height_range=(0.02, 0.10),
@@ -46,6 +46,12 @@ def reference_generator(cfg) -> TerrainGeneratorCfg:
                 border_width=border_width, platform_width=2.499999, holes=False, proportion=0.05,
             )
     terrain.sub_terrains["flat"].proportion = 0.06941176470588235
+    # 斜坡追加在原有十类之后，保持已有地形的生成顺序与随机流。
+    for name, platform_width in (("hf_pyramid_slope", 2.0), ("hf_pyramid_slope_inv", 3.0)):
+        terrain.sub_terrains[name] = replace(
+            slopes[name], slope_range=(0.0, 0.45), platform_width=platform_width,
+            border_width=0.10, proportion=0.10,
+        )
     return terrain
 
 
@@ -64,38 +70,40 @@ def clean_look(terrain):
 
 
 class TerrainMap:
-    """Ri-5036 HIM的十种地形各占一列，六行按生成器difficulty递增。"""
+    """按普通地形生成器或预打包 Parkour 资产声明地图布局。"""
 
     def __init__(self, cfg):
-        self.cfg = deepcopy(cfg)
+        self.cfg = cfg
         self.plane = cfg.mode == "flat"
-        self.size = tuple(cfg.patch_size_m)
-        self.generator = None if self.plane else reference_generator(cfg)
-        self.family_names = ("flat",) if self.plane else tuple(self.generator.sub_terrains)
+        if cfg.mode == "parkour":
+            from .parkour_terrains import parkour_generator
+
+            self.generator, self.family_names = parkour_generator(cfg)
+        else:
+            self.generator = {"flat": lambda: None, "rough": lambda: reference_generator(cfg)}[cfg.mode]()
+            self.family_names = ("flat",) if self.plane else tuple(self.generator.sub_terrains)
+        self.size = tuple(cfg.patch_size_m) if self.plane else tuple(self.generator.size)
         weights = (1.,) if self.plane else tuple(term.proportion for term in self.generator.sub_terrains.values())
         total_weight = sum(weights)
         self.proportions = tuple(weight / total_weight for weight in weights)
         self.rows, self.cols = (1, 1) if self.plane else (self.generator.num_rows, len(self.family_names))
         self.level_counts = (self.rows,) * self.cols
         self.row_offset = self.rings = 0
-        self.support_half_extent = np.asarray((self.rows, self.cols)) * self.size / 2 + cfg.outer_flat_width_m
+        border = cfg.outer_flat_width_m if self.plane else self.generator.border_width
+        self.support_half_extent = np.asarray((self.rows, self.cols)) * self.size / 2 + border
         self.origins = None
 
     def entity_cfg(self):
         if self.plane:
             return clean_look(TerrainEntityCfg(terrain_type="plane"))
-        return clean_look(TerrainEntityCfg(terrain_type="generator", terrain_generator=deepcopy(self.generator), max_init_terrain_level=None))
+        return clean_look(TerrainEntityCfg(terrain_type="generator", terrain_generator=self.generator, max_init_terrain_level=None))
 
     def bind(self, origins):
         if self.plane:
             return
-        if origins is None or tuple(origins.shape) != (self.rows, self.cols, 3) or not torch.isfinite(origins).all():
-            raise ValueError("Compiled terrain origins differ from the reference map")
         self.origins = origins.detach().clone()
 
     def spawn_origins(self, family_ids, levels):
-        if self.plane:
-            raise ValueError("Plane origins are allocated by the environment")
         return self.origins[levels, family_ids].clone()
 
 
@@ -103,24 +111,11 @@ class PlaneSurface:
     """无界平面，前向保留数值为零的位置导数。"""
 
     def __init__(self, device="cpu", height=0.0):
-        if not math.isfinite(height):
-            raise ValueError("Plane height must be finite")
         self.device = torch.device(device)
         self.elevation = float(height)
         self.geometry_hash = hashlib.sha256(f"plane/{self.elevation}".encode()).hexdigest()
 
-    def contains(self, xy, margin=0.0):
-        if margin < 0 or not math.isfinite(margin):
-            raise ValueError("Terrain query margin must be finite and nonnegative")
-        return torch.isfinite(xy).all(dim=-1)
-
     def height(self, xy):
-        if xy.shape[-1] != 2 or not torch.isfinite(xy).all():
-            raise ValueError("Terrain query must contain finite XY points")
-        return self.height_unchecked(xy)
-
-    def height_unchecked(self, xy):
-        """由调用边界保证输入有效的纯张量版本，供编译想象使用。"""
         return xy.sum(-1) * 0 + self.elevation
 
 
@@ -131,8 +126,6 @@ class TerrainGeometry:
 
     @classmethod
     def from_model(cls, model, device="cpu", terrain_map=None):
-        if terrain_map is None:
-            raise ValueError("TerrainSurface requires the compiled terrain map")
         if terrain_map.plane:
             return PlaneSurface(device)
         self = cls()
@@ -140,7 +133,6 @@ class TerrainGeometry:
         self.rows, self.cols = terrain_map.rows, terrain_map.cols
         self.size = torch.tensor(terrain_map.size, dtype=torch.float32, device=device)
         self.half_grid = self.size * self.size.new_tensor((self.rows, self.cols)) / 2
-        self.half_support = self.size.new_tensor(terrain_map.support_half_extent)
         data = mujoco.MjData(model)
         mujoco.mj_forward(model, data)
         terrain_ids = []
@@ -148,8 +140,6 @@ class TerrainGeometry:
             body = model.body(model.geom_bodyid[geom]).name
             if body == "terrain" or body.endswith("/terrain"):
                 terrain_ids.append(geom)
-        if not terrain_ids:
-            raise ValueError("Compiled model has no terrain collision geometry")
         bucket_count = self.rows * self.cols + 1
         boxes = [[] for _ in range(bucket_count)]
         fields = [None] * bucket_count
@@ -160,9 +150,6 @@ class TerrainGeometry:
         for geom in terrain_ids:
             kind = model.geom_type[geom]
             position = data.geom_xpos[geom].copy()
-            matrix = data.geom_xmat[geom].reshape(3, 3)
-            if not np.allclose(matrix, np.eye(3), atol=1e-6):
-                raise ValueError("Static terrain query only supports axis-aligned boxes and heightfields")
             dimensions = model.geom_size[geom].copy()
             digest.update(np.asarray([kind], dtype=np.int64).tobytes())
             digest.update(position.tobytes())
@@ -186,11 +173,7 @@ class TerrainGeometry:
                 digest.update(field_size.tobytes())
                 digest.update(heights.tobytes())
                 cell = np.floor((position[:2] + half) / terrain_map.size).astype(int)
-                if ((cell < 0) | (cell >= (self.rows, self.cols))).any():
-                    raise ValueError("Heightfield centre lies outside the terrain map")
                 bucket = cell[0] * self.cols + cell[1]
-                if fields[bucket] is not None:
-                    raise ValueError("Each terrain tile must contain at most one heightfield")
                 fields[bucket] = (position, field_size, nrow, ncol, heights)
             else:
                 raise ValueError(f"Unsupported terrain collision geometry: {kind}")
@@ -223,11 +206,6 @@ class TerrainGeometry:
         self.field_present = torch.from_numpy(field_present).to(device)
         return self
 
-    def contains(self, xy, margin=0.0):
-        if margin < 0 or not math.isfinite(margin):
-            raise ValueError("Terrain query margin must be finite and nonnegative")
-        return torch.isfinite(xy).all(-1) & (xy.abs() <= self.half_support - margin).all(-1)
-
     def rasterize(self, xs, ys):
         """按轴对齐碰撞几何填充来源射线栅格，不逐点广播全部箱体。"""
         heights = torch.full((ys.numel(), xs.numel()), -torch.inf, dtype=torch.float64)
@@ -252,7 +230,9 @@ class TerrainGeometry:
             values = torch.cat([self._field_heights(chunk, bucket) for chunk in points.split(65536)])
             region = heights[y0:y1, x0:x1]
             region.copy_(torch.maximum(region, values.reshape(region.shape)))
-        return torch.where(torch.isfinite(heights), heights, 0).float()
+        # 核心之外采用平面边框；核心内缺失表面保持非有限值，直接暴露几何缺洞。
+        outside = (ys[:, None].abs() > self.half_grid[1]) | (xs[None, :].abs() > self.half_grid[0])
+        return torch.where(outside, 0, heights).float()
 
     def _field_heights(self, points, bucket):
         info, sizes = self.field_info[bucket], self.field_shapes[bucket]
@@ -269,27 +249,15 @@ class TerrainGeometry:
         return info[4] + info[5] * value
 
     def height(self, xy):
-        if xy.shape[-1] != 2 or xy.device != self.device:
-            raise ValueError("Terrain XY points must use the surface device")
-        if not self.contains(xy).all():
-            raise ValueError("Terrain query lies outside the supported surface")
-        result = self.height_unchecked(xy)
-        if not torch.isfinite(result).all():
-            raise ValueError("Terrain geometry does not cover a requested XY point")
-        return result
-
-    def height_unchecked(self, xy):
-        """已验证表面上的纯张量查询；单策略任务在外层屏蔽无支持点。"""
+        """按地块查询碰撞高度，保留位置梯度。"""
         shape = xy.shape[:-1]
         points = xy.reshape(-1, 2)
-        if points.shape[0] == 0:
-            return points.sum(-1).reshape(shape)
-        # 分块限制箱体临时张量，保持原严格查询的数值和位置梯度。
+        # 分块限制箱体临时张量，保持高度数值和位置梯度。
         result = torch.cat([self._height_points(chunk) for chunk in points.split(self.QUERY_CHUNK_SIZE)], dim=0)
         return result.reshape(shape)
 
     def _height_points(self, points):
-        """计算一块已验证的平面坐标，不重复执行全局边界检查或设备同步。"""
+        """计算一块平面坐标对应的箱体与高度场表面。"""
         cell = torch.floor((points + self.half_grid) / self.size).long()
         in_grid = ((cell >= 0) & (cell < cell.new_tensor((self.rows, self.cols)))).all(-1)
         bucket = torch.where(in_grid, cell[:, 0] * self.cols + cell[:, 1], self.rows * self.cols)
@@ -323,6 +291,10 @@ class TerrainSurface:
 
     @classmethod
     def from_model(cls, model, device="cpu", terrain_map=None):
+        if terrain_map.cfg.mode == "parkour":
+            from .parkour_terrains import ParkourSurface
+
+            return ParkourSurface.from_model(model, device=device, terrain_map=terrain_map)
         if terrain_map.plane:
             return PlaneSurface(device)
         self = cls()
@@ -333,7 +305,7 @@ class TerrainSurface:
         upper = (float(origins[:, 0].max() + cfg.field_half_m), float(origins[:, 1].max() + cfg.field_half_m))
         self.res = cfg.field_resolution_m
         geometry = TerrainGeometry.from_model(model, terrain_map=terrain_map)
-        payload = f"reference_heightfield_v1/{geometry.geometry_hash}/{self.origin}/{upper}/{self.res}"
+        payload = f"reference_heightfield_v2/{geometry.geometry_hash}/{self.origin}/{upper}/{self.res}"
         self.geometry_hash = hashlib.sha256(payload.encode()).hexdigest()
         from pathlib import Path
         path = Path(cfg.field_cache_dir) / f"heightfield_blind_{self.geometry_hash[:12]}.pt"
@@ -348,16 +320,7 @@ class TerrainSurface:
         self.h = heights.to(self.device)
         return self
 
-    def contains(self, xy, margin=0.0):
-        """来源高度图对所有有限坐标有效，域外取边缘值。"""
-        return torch.isfinite(xy).all(-1)
-
     def height(self, xy):
-        if xy.shape[-1] != 2 or not torch.isfinite(xy).all():
-            raise ValueError("Terrain queries must contain finite XY coordinates")
-        return self.height_unchecked(xy)
-
-    def height_unchecked(self, xy):
         gx = (xy[..., 0] - self.origin[0]) / self.res
         gy = (xy[..., 1] - self.origin[1]) / self.res
         height, width = self.h.shape

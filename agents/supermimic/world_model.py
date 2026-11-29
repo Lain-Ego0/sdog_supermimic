@@ -3,22 +3,11 @@
 
 from __future__ import annotations
 
-from typing import NamedTuple
-
 import torch
 from torch import Tensor, nn
 
 from .compilation import compile_kernel
 from .interfaces import TaskState
-
-
-class NormStatistics(NamedTuple):
-    """设备上的批次总体统计；finite仅覆盖参与累计的样本。"""
-
-    count: Tensor
-    mean: Tensor
-    variance: Tensor
-    finite: Tensor
 
 
 class RunningNorm(nn.Module):
@@ -31,29 +20,18 @@ class RunningNorm(nn.Module):
         self.register_buffer("count", torch.tensor(1e-4))
 
     @torch.no_grad()
-    def prepare_update(self, values: Tensor, mask: Tensor | None = None) -> NormStatistics:
-        """固定形状归约，不读取设备条件，也不修改已有统计。"""
+    def update(self, values: Tensor, mask: Tensor | None = None):
+        """合并本批总体统计，掩码全部关闭时保留已有统计。"""
         values = values.reshape(-1, self.mean.numel())
-        if mask is not None and (mask.shape != (values.shape[0],) or mask.dtype != torch.bool
-                                 or mask.device != values.device):
-            raise ValueError("Normalization mask must be boolean [N] on the values device")
-        if values.shape[0] == 0:
-            return NormStatistics(self.count.new_zeros(()), torch.zeros_like(self.mean), torch.zeros_like(self.var),
-                                  torch.ones((), dtype=torch.bool, device=values.device))
         if mask is None:
             variance, mean = torch.var_mean(values, dim=0, correction=0)
-            return NormStatistics(self.count.new_full((), values.shape[0]), mean, variance, torch.isfinite(values).all())
-        count = mask.sum().to(self.count.dtype)
-        safe = torch.where(mask[:, None], values, 0)
-        mean = safe.sum(dim=0) / count.clamp_min(1)
-        centered = torch.where(mask[:, None], values - mean, 0)
-        variance = centered.square().sum(dim=0) / count.clamp_min(1)
-        return NormStatistics(count, mean, variance, torch.isfinite(safe).all())
-
-    @torch.no_grad()
-    def apply_update(self, statistics: NormStatistics):
-        """调用方已统一检查finite；原位提交且空批次不改变任何统计。"""
-        count, mean, variance, _ = statistics
+            count = self.count.new_full((), values.shape[0])
+        else:
+            count = mask.sum().to(self.count.dtype)
+            safe = torch.where(mask[:, None], values, 0)
+            mean = safe.sum(dim=0) / count.clamp_min(1)
+            centered = torch.where(mask[:, None], values - mean, 0)
+            variance = centered.square().sum(dim=0) / count.clamp_min(1)
         total = self.count + count
         difference = mean - self.mean
         updated_var = (self.var * self.count + variance * count + difference.square() * self.count * count / total) / total
@@ -62,14 +40,6 @@ class RunningNorm(nn.Module):
         self.var.copy_(torch.where(active, updated_var, self.var))
         self.mean.copy_(torch.where(active, updated_mean, self.mean))
         self.count.copy_(torch.where(active, total, self.count))
-
-    @torch.no_grad()
-    def update(self, values: Tensor, mask: Tensor | None = None):
-        """独立调用入口保留即时有限性检查；采集使用准备和提交接口合并检查。"""
-        statistics = self.prepare_update(values, mask)
-        if not statistics.finite:
-            raise FloatingPointError("Normalization data contains non-finite values")
-        self.apply_update(statistics)
 
     def forward(self, values: Tensor) -> Tensor:
         return ((values - self.mean) / (self.var.sqrt() + 1e-6)).clamp(-10.0, 10.0)
@@ -101,27 +71,22 @@ class WorldModel(nn.Module):
         self._compiled_supervised = compile_kernel(self._loss, backend) if enabled else None
 
     @torch.no_grad()
-    def prepare_statistics(self, state: TaskState, action: Tensor, target: TaskState, mask: Tensor | None = None):
-        """完整批次计算输入与标签，结束行仅在统计归约中排除。"""
-        return (self.input_norm.prepare_update(self.task.model_input(state, action), mask),
-                self.output_norm.prepare_update(self.task.model_target(state, target), mask))
-
-    @torch.no_grad()
-    def apply_statistics(self, statistics):
-        """提交已校验统计；任务子类可在此保持输出尺度约定。"""
-        self.input_norm.apply_update(statistics[0])
-        self.output_norm.apply_update(statistics[1])
-
-    @torch.no_grad()
     def update_stats(self, state: TaskState, action: Tensor, target: TaskState, mask: Tensor | None = None):
-        statistics = self.prepare_statistics(state, action, target, mask)
-        if not torch.stack([item.finite for item in statistics]).all():
-            raise FloatingPointError("Normalization data contains non-finite values")
-        self.apply_statistics(statistics)
+        self.input_norm.update(self.task.model_input(state, action), mask)
+        self.output_norm.update(self.task.model_target(state, target), mask)
 
     def forward(self, state: TaskState, action: Tensor, recorded_current: TaskState | None = None) -> TaskState:
+        return self.predict(state, action, recorded_current)[0]
+
+    def predict(self, state: TaskState, action: Tensor,
+                recorded_current: TaskState | None = None) -> tuple[TaskState, Tensor]:
+        """共享一次网络前向，监督同时取得推进状态与未施加输出链接的原始预测。"""
         inputs = (self.task.model_input(state, action) if recorded_current is None
                   else self.task.supervised_model_input(state, action, recorded_current))
+        return self.predict_from_input(state, action, inputs)
+
+    def predict_from_input(self, state: TaskState, action: Tensor, inputs: Tensor) -> tuple[TaskState, Tensor]:
+        """消费已装配的输入，供同一状态的高程查询显式复用。"""
         normalized = self.input_norm(inputs)
         if self.use_bf16:
             # 仅网络参与混合精度；反归一化及任务状态推进保持 FP32。
@@ -133,7 +98,7 @@ class WorldModel(nn.Module):
         delta = self.output_norm.unnormalize(network_delta)
         physical = self.task.integrate(state, action, delta)
         # 监督推进仍消费命令采样随机数；完整损失编译不得删除这些副作用。
-        return self.task.advance(state, action, physical)
+        return self.task.advance(state, action, physical), delta
 
     def loss(self, window) -> Tensor:
         return self._loss(window) if self._compiled_supervised is None else self._compiled_supervised(window)
@@ -141,6 +106,12 @@ class WorldModel(nn.Module):
     def loss_scale(self) -> Tensor:
         """默认沿用输出统计；残差模型可独立定义物理状态误差尺度。"""
         return self.output_norm.var.sqrt() + 1e-6
+
+    def supervised_loss(self, current, predicted, target, recorded_current, delta, scale) -> Tensor:
+        """默认监督标准化物理误差；任务子类可定义其分类输出的损失。"""
+        del delta
+        error = self.task.model_error(current, predicted, target, recorded_current) / scale
+        return error.square().mean(-1)
 
     def _loss(self, window) -> Tensor:
         current = window.initial
@@ -150,9 +121,9 @@ class WorldModel(nn.Module):
         for step in range(window.actions.shape[1]):
             target = window.targets.index((slice(None), step))
             action = window.actions[:, step]
-            predicted = self(current, action, recorded_current)
-            error = self.task.model_error(current, predicted, target, recorded_current) / scale
-            total = total + (error.square().mean(-1) * window.valid[:, step]).sum()
+            predicted, delta = self.predict(current, action, recorded_current)
+            loss = self.supervised_loss(current, predicted, target, recorded_current, delta, scale)
+            total = total + (loss * window.valid[:, step]).sum()
             # 本协议的记忆只含记录动作与外生计时，按日志恢复命令重采样；物理状态始终回喂预测。
             current = TaskState(predicted.physical, target.memory, target.command, target.context)
             recorded_current = target

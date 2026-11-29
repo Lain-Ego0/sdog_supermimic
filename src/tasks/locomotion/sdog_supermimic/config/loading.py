@@ -1,94 +1,63 @@
 # Copyright (c) 2026-2027 zh
 """
 内容：
-    统一读取训练／播放配置快照、覆盖声明字段并验证声明字段。
+    统一读取训练／播放配置快照并覆盖声明字段。
 """
 
-from copy import deepcopy
+from dataclasses import fields
+
+from agents.supermimic.config import SuperMimicConfig
 import json
-import math
 from pathlib import Path
 
 
 def _merge_mapping(defaults: dict, values: dict) -> dict:
-    result = deepcopy(defaults)
     for name, value in values.items():
-        if isinstance(result.get(name), dict) and isinstance(value, dict):
-            result[name] = _merge_mapping(result[name], value)
+        if name in defaults and isinstance(defaults[name], dict) and isinstance(value, dict):
+            _merge_mapping(defaults[name], value)
         else:
-            result[name] = deepcopy(value)
-    return result
+            defaults[name] = value
+    return defaults
 
 
-def apply_settings(target, values: dict, prefix: str = "", *, replace_mappings: bool = False) -> None:
+def apply_settings(target, values: dict, *, replace_mappings: bool = False) -> None:
     """只覆盖已声明配置字段；字典参数允许局部覆盖和自定义键。"""
-    if not isinstance(values, dict):
-        raise ValueError(f"Configuration section {prefix or 'root'} must be an object")
     for name, value in values.items():
-        path = f"{prefix}.{name}" if prefix else name
-        if name.startswith("_") or not hasattr(target, name):
-            raise ValueError(f"Unknown task configuration field: {path}")
         current = getattr(target, name)
-        # 兼容既有BaseConfig快照中的空方法元数据，不覆盖实际实例方法。
-        if callable(current):
-            if not prefix and name in ("init_member_classes", "to_dict") and value == {}:
+        if isinstance(value, dict):
+            if not isinstance(current, dict):
+                apply_settings(current, value, replace_mappings=replace_mappings)
                 continue
-            raise ValueError(f"Task configuration field is not writable: {path}")
-        if hasattr(current, "__dict__"):
-            apply_settings(current, value, path, replace_mappings=replace_mappings)
-            continue
-        if isinstance(current, dict):
-            if not isinstance(value, dict):
-                raise ValueError(f"Task configuration field {path} must be an object")
-            value = deepcopy(value) if replace_mappings else _merge_mapping(current, value)
-        elif isinstance(current, bool):
-            if not isinstance(value, bool):
-                raise ValueError(f"Task configuration field {path} must be a boolean")
-        elif isinstance(current, int):
-            if isinstance(value, bool) or not isinstance(value, int):
-                raise ValueError(f"Task configuration field {path} must be an integer")
-        elif isinstance(current, float):
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-                raise ValueError(f"Task configuration field {path} must be finite numeric data")
-        elif isinstance(current, str):
-            if not isinstance(value, str):
-                raise ValueError(f"Task configuration field {path} must be a string")
+            value = value if replace_mappings else _merge_mapping(current, value)
         elif isinstance(current, (tuple, list)):
-            if not isinstance(value, (tuple, list)):
-                raise ValueError(f"Task configuration field {path} must be an array")
             value = type(current)(value)
-        setattr(target, name, deepcopy(value))
+        setattr(target, name, value)
 
 
-def read_settings(path: Path) -> tuple[dict, bool]:
-    if not path.is_file():
-        raise FileNotFoundError(f"Task configuration file not found: {path}")
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        # JSON解析器默认接受NaN／Infinity；配置快照只接受有限JSON数值。
-        json.dumps(payload, allow_nan=False)
-    except (ValueError, UnicodeError) as error:
-        raise ValueError(f"Invalid task configuration JSON: {path}") from error
-    if not isinstance(payload, dict):
-        raise ValueError("Task configuration JSON must be an object")
-    settings = payload.get("config", payload)
-    if not isinstance(settings, dict):
-        raise ValueError("Task configuration snapshot must contain an object in config")
-    return settings, "config" in payload
+def load_task_config(path: Path):
+    """读取一次外部JSON并应用配置，返回共享已读取数据的快照。"""
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    settings = payload["config"] if "config" in payload else payload
+    cfg = configuration_for_settings(settings)
+    complete = "config" in payload or set(cfg.to_dict()).issubset(settings)
+    apply_settings(cfg, settings, replace_mappings=complete)
+    return cfg, payload
 
 
-def configuration_for_settings(settings: dict | None = None):
-    """只接受混合专家历史策略，未声明算法时使用同一默认值。"""
+def configuration_for_settings(settings: dict):
+    """先选择任务阶段的默认配方，再应用外部配置。"""
     from src.config.sdog.sdog_supermimic_config import SdogCfg
+    from src.config.sdog.sdog_parkour_config import parkour_config
 
-    settings = settings or {}
-    algorithm = settings.get("algorithm", "moe_history")
-    if algorithm != "moe_history":
-        raise ValueError(f"Unsupported SuperMimic algorithm: {algorithm}")
-    cfg = SdogCfg()
-    sections = set(cfg.to_dict()) - {"init_member_classes", "to_dict"}
-    if sections.issubset(settings):
-        # 旧完整快照使用Adam；局部覆盖不改变S-Dog新训练的优化器默认。
-        for name in ("actor_optimizer", "wm_optimizer"):
-            setattr(cfg.algo, name, settings["algo"].get(name, "adam"))
-    return cfg
+    if "terrain" in settings and "mode" in settings["terrain"] and settings["terrain"]["mode"] == "parkour":
+        return parkour_config(SdogCfg())
+    return SdogCfg()
+
+
+def algorithm_config(cfg):
+    """把任务侧驱动配置并入算法预算，并转换为算法配置。"""
+    driver = cfg.runner.driver
+    values = {field.name: getattr(cfg.algo, field.name) for field in fields(SuperMimicConfig)}
+    values.update(driver_frac=driver.frac, expert_frac=driver.expert_frac,
+                  driver_fade=tuple(driver.fade_iterations))
+    return SuperMimicConfig(**values)

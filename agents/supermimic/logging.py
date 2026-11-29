@@ -7,8 +7,6 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
-from numbers import Real
 from pathlib import Path
 from datetime import timedelta
 
@@ -37,79 +35,42 @@ _SCALAR_GROUPS = {
 }
 
 
-def _positive_integer(name: str, value: int) -> None:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ValueError(f"{name} must be a positive integer")
-
-
-def _numeric_metrics(metrics: Mapping[str, Real]) -> dict[str, int | float]:
-    """复制并验证可写入TensorBoard的有限数字，不修改调用方的映射。"""
-    if not isinstance(metrics, Mapping):
-        raise TypeError("Training metrics must be a flat mapping of string keys to finite numbers")
-    values = {}
-    for name, value in metrics.items():
-        if not isinstance(name, str):
-            raise TypeError("Training metric names must be strings")
-        if not isinstance(value, Real):
-            raise TypeError(f"Training metric {name!r} must be a finite number")
-        try:
-            finite = math.isfinite(value)
-        except (OverflowError, ValueError):
-            finite = False
-        if not finite:
-            raise ValueError(f"Training metric {name!r} must be finite")
-        values[name] = int(value) if isinstance(value, int) else float(value)
-    return values
-
-
-def format_training_log(metrics: Mapping[str, Real], *, num_envs: int, device) -> str:
+def format_training_log(metrics: dict[str, int | float], *, num_envs: int, device) -> str:
     """按Go2 HIM的80列单块样式显示训练摘要和实时奖励率。"""
-    _positive_integer("num_envs", num_envs)
-    values = _numeric_metrics(metrics)
+    values = metrics
 
     def number(key: str, *, decimals: int = 4, count: bool = False) -> str:
-        if key not in values:
-            return "n/a"
         return f"{values[key]:.0f}" if count else f"{values[key]:.{decimals}f}"
 
     def duration(key: str) -> str:
-        if key not in values:
-            return "n/a"
-        return str(timedelta(seconds=int(max(0, values[key]))))
+        return str(timedelta(seconds=int(values[key])))
 
     def row(label: str, value: str) -> str:
         return f"{label + ':':>40} {value}"
 
     iteration = number("iteration", count=True)
     target = number("training_target_iteration", count=True)
-    progress = iteration if "training_target_iteration" not in values else f"{iteration}/{target}"
-    model_ready = not bool(values.get("model_not_ready", 0))
-    control_available = model_ready and values.get("control_enabled", 1) != 0
-    model_available = model_ready and values.get("wm_skipped", 0) < 1
+    progress = f"{iteration}/{target}"
+    control_available = metrics["control_enabled"] != 0
     learning_keys = ("timing/world_model_seconds", "timing/control_seconds")
-    learning_time = f"{sum(values[key] for key in learning_keys):.3f}s" if all(key in values for key in learning_keys) else "n/a"
-    collection_time = number("timing/collection_seconds", decimals=3)
-    if "timing/collection_seconds" in values:
-        collection_time += "s"
+    learning_time = f"{sum(values[key] for key in learning_keys):.3f}s"
+    collection_time = number("timing/collection_seconds", decimals=3) + "s"
     lines = ["#" * 80, f" Learning iteration {progress} ".center(80), "",
              row("Total steps", number("real_steps", count=True)),
              row("Steps per second", number("performance/real_total_fps", count=True)),
              row("Collection time", collection_time), row("Learning time", learning_time)]
-    if not model_ready:
-        lines.append(row("Training phase", "replay warmup"))
-    elif values.get("control_enabled") == 0:
+    if not control_available:
         lines.append(row("Training phase", "world-model only"))
     for label, key, available in (
-        ("Mean world model loss", "wm_loss", model_available),
+        ("Mean world model loss", "wm_loss", True),
         ("Mean value loss", "critic_loss", control_available),
         ("Mean control loss", "control_loss", control_available),
         ("Mean velocity estimation loss", "velocity_loss", control_available),
         ("Mean total actor loss", "actor_loss", control_available),
     ):
-        if available and key in values:
+        if available:
             lines.append(row(label, number(key)))
-    if "control_learning_rate" in values:
-        lines.append(row("Control learning rate", f"{values['control_learning_rate']:.2e}"))
+    lines.append(row("Control learning rate", f"{values['control_learning_rate']:.2e}"))
     for label, key in (("Mean reward", "episode/return_mean"), ("Mean episode length", "episode/length_steps_mean")):
         if key in values:
             lines.append(row(label, number(key, decimals=2)))
@@ -117,12 +78,12 @@ def format_training_log(metrics: Mapping[str, Real], *, num_envs: int, device) -
         ("Metrics/failures", "failures", True), ("Metrics/timeouts", "timeouts", True),
         ("Metrics/terrain_level", "task/terrain_level", False),
     ):
-        if key in values:
+        if count or key in values:
             lines.append(row(label, number(key, count=count)))
     for label, key in (("Metrics/linear_velocity_rmse", "task/tracking_linear_mse"),
                        ("Metrics/yaw_rate_rmse", "task/tracking_angular_mse")):
         if key in values:
-            lines.append(row(label, f"{math.sqrt(max(0, values[key])):.4f}"))
+            lines.append(row(label, f"{math.sqrt(values[key]):.4f}"))
     if "task/action_rms" in values:
         lines.append(row("Metrics/action_rms", number("task/action_rms")))
     if "velocity_rmse" in values:
@@ -130,9 +91,7 @@ def format_training_log(metrics: Mapping[str, Real], *, num_envs: int, device) -
     for key in values:
         if key.startswith("Reward_Rate/"):
             lines.append(row(key, number(key)))
-    iteration_time = number("timing/iteration_seconds", decimals=2)
-    if "timing/iteration_seconds" in values:
-        iteration_time += "s"
+    iteration_time = number("timing/iteration_seconds", decimals=2) + "s"
     lines.extend(["-" * 80, row("Iteration time", iteration_time),
                   row("Time elapsed", duration("timing/session_elapsed_seconds")),
                   row("ETA", duration("timing/eta_seconds")), ""])
@@ -143,8 +102,6 @@ class TrainingLogger:
     """每次汇总写入TensorBoard，横轴为窗口末轮；终端另按迭代间隔显示。"""
 
     def __init__(self, log_dir: str | Path | None, *, num_envs: int, device, log_interval: int = 1):
-        _positive_integer("num_envs", num_envs)
-        _positive_integer("log_interval", log_interval)
         self.num_envs = num_envs
         self.device = str(device)
         self.log_interval = log_interval
@@ -163,10 +120,11 @@ class TrainingLogger:
         if self._writer is not None:
             self._writer.add_text(tag, text, 0)
 
-    def record(self, metrics: Mapping[str, Real], *, force: bool = False) -> None:
-        values = _numeric_metrics(metrics)
+    def record(self, metrics: dict[str, int | float], *, force: bool = False) -> None:
+        values = metrics
+        iteration = values["iteration"]
+        target = values["training_target_iteration"]
         self._records += 1
-        iteration = values.get("iteration", self._records)
         if self._writer is not None:
             for name, value in values.items():
                 self._writer.add_scalar(name, value, iteration)
@@ -175,13 +133,11 @@ class TrainingLogger:
             for source, tag in (("task/tracking_linear_mse", "Metrics/tracking/linear_velocity_rmse"),
                                 ("task/tracking_angular_mse", "Metrics/tracking/yaw_rate_rmse")):
                 if source in values:
-                    self._writer.add_scalar(tag, math.sqrt(max(0, values[source])), iteration)
-            if "timing/session_elapsed_seconds" in values:
-                seconds = int(values["timing/session_elapsed_seconds"])
-                for source in ("episode/return_mean", "episode/length_steps_mean"):
-                    if source in values:
-                        self._writer.add_scalar(_SCALAR_GROUPS[source] + "/time", values[source], seconds)
-        target = values.get("training_target_iteration")
+                    self._writer.add_scalar(tag, math.sqrt(values[source]), iteration)
+            seconds = int(values["timing/session_elapsed_seconds"])
+            for source in ("episode/return_mean", "episode/length_steps_mean"):
+                if source in values:
+                    self._writer.add_scalar(_SCALAR_GROUPS[source] + "/time", values[source], seconds)
         if force or self._records == 1 or iteration % self.log_interval == 0 or iteration == target:
             print(format_training_log(values, num_envs=self.num_envs, device=self.device), flush=True)
 

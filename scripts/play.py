@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 import sys
 from typing import Literal
@@ -29,7 +29,7 @@ import torch
 import tyro
 
 from mjlab.utils.torch import configure_torch_backends
-from mjlab.viewer import NativeMujocoViewer, ViserPlayViewer
+from mjlab.viewer import NativeMujocoViewer
 
 
 @dataclass(frozen=True)
@@ -82,15 +82,22 @@ def _validate_config(cfg: PlayConfig) -> None:
         raise ValueError("video_length must be positive when recording video.")
 
 
-def run_viewer(env, policy, cfg: PlayConfig, device: str) -> None:
+def run_viewer(env, policy, cfg: PlayConfig, device: str, task_id: str) -> None:
     """按显示环境选择原生窗口或浏览器查看器，结束后由调用方关闭环境。"""
     viewer = cfg.viewer
     if viewer == "auto":
         has_display = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
         viewer = "native" if has_display else "viser"
     print(f"[INFO] Playing with: device={device}, viewer={viewer}", flush=True)
-    viewer_cls = {"native": NativeMujocoViewer, "viser": ViserPlayViewer}[viewer]
-    viewer_cls(env, policy).run()
+    from src.tasks.locomotion import task_module
+
+    viewer_cls = {"native": NativeMujocoViewer,
+                  "viser": task_module(task_id, "rl.viewer").SuperMimicViserPlayViewer}[viewer]
+    play_viewer = viewer_cls(env, policy)
+    if viewer == "viser":
+        # MuJoCo 负俯仰角表示从上方看；Viser 用正角度把相机放在目标上方。
+        play_viewer.cfg = replace(play_viewer.cfg, elevation=-play_viewer.cfg.elevation)
+    play_viewer.run()
 
 
 def _resolve_checkpoint(cfg: PlayConfig) -> Path | None:
@@ -124,7 +131,7 @@ def run_play(task_id: str, cfg: PlayConfig) -> None:
     try:
         if cfg.no_terminations:
             print("[INFO] Terminations disabled.")
-        run_viewer(env, policy, cfg, device)
+        run_viewer(env, policy, cfg, device, task_id)
     finally:
         env.close()
 

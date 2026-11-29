@@ -2,18 +2,18 @@
 
 [English](README.md) | 简体中文
 
-基于 **MjLab** 的四足机器人运动控制项目，支持 **S-Dog V2.01** 与 **Unitree Go2** 的平地与粗糙地形速度跟踪、策略训练、可视化播放和策略导出。
+基于 **MjLab** 的四足机器人运动控制项目，支持 **S-Dog V2.01** 与 **Unitree Go2** 的平地、粗糙地形与 Parkour 速度跟踪、策略训练、可视化播放和策略导出。
 
-> **上游声明。** 本仓库派生自 [`kkmjj0721/quadruped_supermimic`](https://github.com/kkmjj0721/quadruped_supermimic)（MIT 许可）。Go2 任务、SuperMimic 算法实现与原始文档来自上游；本仓库在上游基础上新增 S-Dog 机器人资产、配置与任务包，并保持 Go2 原样作为回归对照。
+> **上游声明。** 本仓库派生自 [`kkmjj0721/quadruped_supermimic`](https://github.com/kkmjj0721/quadruped_supermimic)（MIT 许可）。Go2 任务、SuperMimic 算法实现与原始文档来自上游；本仓库在上游基础上新增 S-Dog 机器人资产、配置与任务包。
 
-两个机器人共用同一套 SuperMimic 盲速度跟踪配方（混合专家历史编码器 + 可微世界模型），各自拥有独立的资产、配置与任务包：
+两个机器人共用 PROOF 高程图教师配方：10 帧 45 维本体观测、当前 162 点高程图、PROOF 奖励／终止集合与 SuperMimic 可微世界模型。Parkour 为从 Rough 检查点热启动的二阶段任务。各自拥有独立的资产、配置与任务包：
 
 - S-Dog：`src/assets/robots/sdog/`、`src/config/sdog/`、`src/tasks/locomotion/sdog_supermimic/`
 - Go2：`src/assets/robots/go2/`、`src/config/go2/`、`src/tasks/locomotion/go2_supermimic/`
 
 ## 🎬 效果演示
 
-S-Dog `model_20000.pt` 闭环播放，命令依次为站立、前进、前进加转向（原始 1280×720 视频，此处为压缩 GIF）：
+以下为高程教师升级前的 S-Dog 盲策略旧基线，原始 1280×720 视频压缩为 GIF：
 
 平地盲速度跟踪：
 
@@ -25,10 +25,10 @@ S-Dog `model_20000.pt` 闭环播放，命令依次为站立、前进、前进加
 
 ## 🤖 机器人与任务
 
-| 机器人 | 平地任务 | 粗糙地形任务 |
-| --- | --- | --- |
-| S-Dog V2.01 | `SDog-SuperMimic-Flat` | `SDog-SuperMimic-Rough` |
-| Unitree Go2 | `Unitree-Go2-SuperMimic-Flat` | `Unitree-Go2-SuperMimic-Rough` |
+| 机器人 | 平地 | 粗糙地形 | Parkour |
+| --- | --- | --- | --- |
+| S-Dog V2.01 | `SDog-SuperMimic-Flat` | `SDog-SuperMimic-Rough` | `SDog-SuperMimic-Parkour` |
+| Unitree Go2 | `Unitree-Go2-SuperMimic-Flat` | `Unitree-Go2-SuperMimic-Rough` | `Unitree-Go2-SuperMimic-Parkour` |
 
 ## 🚀 快速开始
 
@@ -45,20 +45,22 @@ uv run --no-sync python -B tools/check_install.py --device cuda
 ## 🧠 训练
 
 ```bash
-# S-Dog：平地盲速度跟踪
-uv run --no-sync python scripts/train.py SDog-SuperMimic-Flat \
-  --device cuda:0 --num-envs 2048
+# S-Dog 粗糙地形高程教师
+uv run --no-sync python scripts/train.py SDog-SuperMimic-Rough \
+  --device cuda:0 --num-envs 4096 --max-iterations 10000
 
-# Go2：平地盲速度跟踪
-uv run --no-sync python scripts/train.py Unitree-Go2-SuperMimic-Flat \
-  --device cuda:0 --num-envs 64 --max-iterations 1000
+# S-Dog Parkour：从 Rough 检查点热启动，再训练二阶段
+uv run --no-sync python scripts/train.py SDog-SuperMimic-Parkour \
+  --resume '<Rough 实验目录>/model_10000.pt' \
+  --device cuda:0 --num-envs 4096 --max-iterations 10000
 ```
 
-粗糙地形使用表中对应的 `Rough` 任务。环境数与训练轮数按资源和实验目标调整；SuperMimic 至少使用 2 个并行环境。
+`--resume` 默认加载参数并从第 1 轮开始；同阶段续训使用 `--continue-run True`。Parkour 是独立阶段，跨 Rough→Parkour 不要使用 `--continue-run True`。环境数与训练轮数按资源和实验目标调整；SuperMimic 至少使用 2 个并行环境。
 
 默认产物目录：
 
-- **S-Dog**：`logs/supermimic/sdog_supermimic/<运行标识>/`
+- **S-Dog Rough / Flat**：`logs/supermimic/sdog_supermimic/<运行标识>/`
+- **S-Dog Parkour**：`logs/supermimic/sdog_supermimic/parkour/<运行标识>/`
 - **Go2**：`logs/supermimic/go2_supermimic/<运行标识>/`
 
 ## 🎮 策略播放
@@ -66,39 +68,36 @@ uv run --no-sync python scripts/train.py Unitree-Go2-SuperMimic-Flat \
 将检查点路径替换为实际文件，并选择与训练一致的任务：
 
 ```bash
-uv run --no-sync python scripts/play.py SDog-SuperMimic-Flat \
-  --checkpoint-file '<实验目录>/model_1000.pt' --num-envs 1
+uv run --no-sync python scripts/play.py SDog-SuperMimic-Rough \
+  --checkpoint-file '<实验目录>/model_10000.pt' --num-envs 1
+uv run --no-sync python scripts/play.py SDog-SuperMimic-Parkour \
+  --checkpoint-file '<Parkour 实验目录>/model_10000.pt' --num-envs 20
 ```
 
 查看器默认自动选择 MuJoCo 窗口或 Viser 浏览器界面，也可通过 `--viewer native` / `--viewer viser` 指定。添加 `--video True` 可将录像保存到实验目录的 `videos/play/`。
 
 没有检查点时，可用 `--agent zero --num-envs 1` 查看环境。SuperMimic 播放需要保留检查点同目录的 `task_config.json`。完整参数可在训练或播放命令后添加 `--help` 查看。
 
-## 📊 基线对比（Go2 vs S-Dog）
+## 📊 S-Dog 高程教师训练结果
 
-两者使用完全相同的 SuperMimic 配方：4096 环境、seed 0、20000 轮、共 204.8M 环境步，奖励、命令范围、地形与域随机化一致，仅机器人资产与配置不同。
+两次训练均为 4096 环境、seed 0、10000 轮（各新增 102.4M 训练转移）。Parkour 从 Rough `model_10000.pt` 热启动；其指标覆盖 10 行地形，不能与 6 行的 Rough 课程直接比较。
 
-| Run | 墙钟 | 线速度 RMSE | 偏航 RMSE | 平均地形级 |
-| --- | --- | --- | --- | --- |
-| S-Dog Flat | 50.8 min | 0.145 | 0.178 | – |
-| Go2 Flat | 52.8 min | 0.145 | 0.140 | – |
-| S-Dog Rough | 62.6 min | 0.297 | 0.263 | 3.41 |
-| Go2 Rough | 79.0 min | 0.322 | 0.232 | 3.45 |
+| Run | 墙钟 | 线速度 RMSE | 偏航 RMSE | 平均地形级 | 回合失败比例 |
+| --- | --- | --- | --- | --- | --- |
+| S-Dog Rough | 32.3 min | 0.299 | 0.279 | 3.44 / 5 | 1.6% |
+| S-Dog Parkour | 48.9 min | 0.654 | 0.441 | 2.52 / 9 | 22.7% |
 
-粗糙地形逐级评测（每级 64 环境 × 1000 控制步，即一个完整 20 s 回合，随机地形族）：
+Parkour 末检查点各族平均等级：
 
-| 地形等级 | 0 | 1 | 2 | 3 | 4 | 5 |
-| --- | --- | --- | --- | --- | --- | --- |
-| S-Dog 跌倒 | 0 | 0 | 0 | 0 | 0 | 0 |
-| S-Dog 平面跟踪 MSE | 0.027 | 0.027 | 0.027 | 0.047 | 0.058 | 0.084 |
-| Go2 跌倒 | 0 | 0 | 1 | 0 | 0 | 0 |
-| Go2 平面跟踪 MSE | 0.030 | 0.030 | 0.035 | 0.049 | 0.075 | 0.105 |
+| 地形族 | 等级 | 地形族 | 等级 |
+| --- | --- | --- | --- |
+| stairs_30 | 5.03 | stairs_30_inv | 4.13 |
+| slope | 5.01 | slope_inv | 4.29 |
+| stairs_30_straight | 5.35 | stairs_30_inv_straight | 5.97 |
+| hurdle | 4.44 | gap | 0.00 |
+| climb | 1.23 | stairs_inv_high_straight | 2.02 |
 
-![粗糙地形训练曲线](docs/assets/compare_rough_curves.png)
-
-![逐级跟踪误差](docs/assets/compare_level_tracking.png)
-
-结论应当读作“没有退化”，而不是排名：平地线速度跟踪相同，Go2 偏航跟踪与总奖励略好，S-Dog 在 0–5 级粗糙地形的跟踪误差都略低。差异处于单种子噪声量级；`reward` 混入机器人相关量纲（力矩、质量、速度分布），不能跨机器人直接比较；且 Go2 粗糙地形 run 的墙钟与 Go2 平地 run 存在部分 GPU 资源重叠。
+一阶段 Rough 策略能够跟踪速度并通过 6 行粗糙地形课程；二阶段 Parkour 策略在 10k 轮预算内学会了台阶与斜坡，但尚未解决 `gap`/`climb` 等特殊地形族，22.7% 的回合失败比例主要来自这些地形。以上为单种子训练结果，不构成论文复现或真机部署结论。
 
 ## 项目结构
 
@@ -108,7 +107,7 @@ src/config/  # 机器人与任务配置
 src/assets/  # 机器人模型与场景资源
 agents/      # SuperMimic 算法
 scripts/     # 训练与播放入口
-tools/       # 训练环境安装与检查
+tools/       # 训练环境安装、检查与离线 Parkour 地形构建
 docs/        # 安装与任务用法
 ```
 
@@ -116,6 +115,8 @@ docs/        # 安装与任务用法
 
 - [算法说明](agents/README.md)：算法组件、接口与来源。
 - [S-Dog 配置](src/config/sdog/)：机器人、控制与任务参数。
+- [S-Dog 任务来源](src/tasks/locomotion/sdog_supermimic/NOTICE.md)：PROOF/Parkour 适配与机器人差异。
 - [Go2 配置](src/config/go2/)：机器人、控制与任务参数。
+- [Parkour 任务来源](src/tasks/locomotion/go2_supermimic/NOTICE.md)：上游地形与奖励来源。
 
-项目采用 [MIT 许可](LICENSE)，并保留上游项目的版权声明；引入的算法与机器人资产遵循各自目录中的许可及来源说明。
+项目采用 MIT 许可，并保留上游项目的版权声明；引入的算法与机器人资产遵循各自目录中的许可及来源说明。

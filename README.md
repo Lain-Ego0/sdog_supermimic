@@ -2,18 +2,18 @@
 
 English | [简体中文](README_zh.md)
 
-A **MjLab**-based quadruped locomotion project supporting **S-Dog V2.01** and **Unitree Go2**: velocity tracking on flat and rough terrain, policy training, visual playback and policy export.
+A **MjLab**-based quadruped locomotion project supporting **S-Dog V2.01** and **Unitree Go2**: velocity tracking on flat, rough and parkour terrain, policy training, visual playback and policy export.
 
-> **Upstream.** This repository is derived from [`kkmjj0721/quadruped_supermimic`](https://github.com/kkmjj0721/quadruped_supermimic) (MIT License). The Go2 task, the SuperMimic implementation and the original documentation come from upstream; this fork adds the S-Dog robot asset, configuration and task package, and keeps Go2 untouched for regression.
+> **Upstream.** This repository is derived from [`kkmjj0721/quadruped_supermimic`](https://github.com/kkmjj0721/quadruped_supermimic) (MIT License). The Go2 task, the SuperMimic implementation and the original documentation come from upstream; this fork adds the S-Dog robot asset, configuration and task package.
 
-Both robots run the same SuperMimic blind velocity-tracking recipe (mixture-of-experts history encoder plus differentiable world model). Each robot has its own asset, configuration and task package:
+Both robots use the PROOF heightmap-teacher recipe: 10 frames of 45-D proprioception, a current 162-point heightmap, the PROOF reward/termination set and the SuperMimic differentiable world model. Parkour is a second stage warm-started from a rough-terrain checkpoint. Each robot has its own asset, configuration and task package:
 
 - S-Dog: `src/assets/robots/sdog/`, `src/config/sdog/`, `src/tasks/locomotion/sdog_supermimic/`
 - Go2: `src/assets/robots/go2/`, `src/config/go2/`, `src/tasks/locomotion/go2_supermimic/`
 
 ## 🎬 Demo
 
-S-Dog `model_20000.pt` played back in closed loop; the command sequence is stand, walk forward, then walk while turning (rendered at 1280×720, downscaled to GIF):
+Legacy S-Dog blind-baseline playback (before the heightmap teacher upgrade), rendered at 1280×720 and downscaled to GIF:
 
 Flat-ground blind velocity tracking:
 
@@ -25,10 +25,10 @@ Rough terrain (`box_random_grid`, difficulty level 2):
 
 ## 🤖 Robots and tasks
 
-| Robot | Flat task | Rough terrain task |
-| --- | --- | --- |
-| S-Dog V2.01 | `SDog-SuperMimic-Flat` | `SDog-SuperMimic-Rough` |
-| Unitree Go2 | `Unitree-Go2-SuperMimic-Flat` | `Unitree-Go2-SuperMimic-Rough` |
+| Robot | Flat | Rough | Parkour |
+| --- | --- | --- | --- |
+| S-Dog V2.01 | `SDog-SuperMimic-Flat` | `SDog-SuperMimic-Rough` | `SDog-SuperMimic-Parkour` |
+| Unitree Go2 | `Unitree-Go2-SuperMimic-Flat` | `Unitree-Go2-SuperMimic-Rough` | `Unitree-Go2-SuperMimic-Parkour` |
 
 ## 🚀 Quick start
 
@@ -45,20 +45,22 @@ uv run --no-sync python -B tools/check_install.py --device cuda
 ## 🧠 Training
 
 ```bash
-# S-Dog: flat-ground blind velocity tracking
-uv run --no-sync python scripts/train.py SDog-SuperMimic-Flat \
-  --device cuda:0 --num-envs 2048
+# S-Dog rough-terrain heightmap teacher
+uv run --no-sync python scripts/train.py SDog-SuperMimic-Rough \
+  --device cuda:0 --num-envs 4096 --max-iterations 10000
 
-# Go2: flat-ground blind velocity tracking
-uv run --no-sync python scripts/train.py Unitree-Go2-SuperMimic-Flat \
-  --device cuda:0 --num-envs 64 --max-iterations 1000
+# S-Dog Parkour: warm start from the rough checkpoint, then train the second stage
+uv run --no-sync python scripts/train.py SDog-SuperMimic-Parkour \
+  --resume '<rough run>/model_10000.pt' \
+  --device cuda:0 --num-envs 4096 --max-iterations 10000
 ```
 
-Use the corresponding `Rough` task for uneven terrain. Environment count and iteration budget follow your hardware and experiment target; SuperMimic needs at least two parallel environments.
+`--resume` loads model parameters and starts from iteration 1 by default; `--continue-run True` continues the iteration counter within the same stage. Parkour is a separate stage: do not use `--continue-run True` across Rough→Parkour. Environment count and iteration budget follow your hardware and experiment target; SuperMimic needs at least two parallel environments.
 
 Default artifact directories:
 
-- **S-Dog**: `logs/supermimic/sdog_supermimic/<run id>/`
+- **S-Dog Rough / Flat**: `logs/supermimic/sdog_supermimic/<run id>/`
+- **S-Dog Parkour**: `logs/supermimic/sdog_supermimic/parkour/<run id>/`
 - **Go2**: `logs/supermimic/go2_supermimic/<run id>/`
 
 ## 🎮 Playback
@@ -66,39 +68,36 @@ Default artifact directories:
 Replace the checkpoint path with a real file and select the task matching the training run:
 
 ```bash
-uv run --no-sync python scripts/play.py SDog-SuperMimic-Flat \
-  --checkpoint-file '<run dir>/model_1000.pt' --num-envs 1
+uv run --no-sync python scripts/play.py SDog-SuperMimic-Rough \
+  --checkpoint-file '<run dir>/model_10000.pt' --num-envs 1
+uv run --no-sync python scripts/play.py SDog-SuperMimic-Parkour \
+  --checkpoint-file '<parkour run dir>/model_10000.pt' --num-envs 20
 ```
 
 The viewer picks a native MuJoCo window or the Viser browser UI automatically; force one with `--viewer native` or `--viewer viser`. Add `--video True` to save a recording under `videos/play/` in the run directory.
 
 Without a checkpoint, `--agent zero --num-envs 1` opens the environment with zero actions. SuperMimic playback requires the `task_config.json` saved next to the checkpoint. Append `--help` to any train or play command for the full option list.
 
-## 📊 Baseline comparison (Go2 vs S-Dog)
+## 📊 S-Dog heightmap teacher runs
 
-Both robots were trained with the identical SuperMimic recipe: 4096 environments, seed 0, 20000 iterations, 204.8M environment steps in total, and identical rewards, command ranges, terrain and domain randomization. Only the robot asset and configuration differ.
+Both runs use 4096 environments, seed 0, and 10000 iterations (102.4M new training transitions each). Parkour is warm-started from the Rough `model_10000.pt`; its metrics cover 10 terrain rows and are not comparable with the 6-row Rough curriculum.
 
-| Run | Wall time | Linear velocity RMSE | Yaw rate RMSE | Mean terrain level |
-| --- | --- | --- | --- | --- |
-| S-Dog Flat | 50.8 min | 0.145 | 0.178 | – |
-| Go2 Flat | 52.8 min | 0.145 | 0.140 | – |
-| S-Dog Rough | 62.6 min | 0.297 | 0.263 | 3.41 |
-| Go2 Rough | 79.0 min | 0.322 | 0.232 | 3.45 |
+| Run | Wall time | Linear velocity RMSE | Yaw rate RMSE | Mean terrain level | Episode failure fraction |
+| --- | --- | --- | --- | --- | --- |
+| S-Dog Rough | 32.3 min | 0.299 | 0.279 | 3.44 / 5 | 1.6% |
+| S-Dog Parkour | 48.9 min | 0.654 | 0.441 | 2.52 / 9 | 22.7% |
 
-Per-level rough-terrain evaluation (64 environments × 1000 control steps, i.e. one full 20 s episode per level, random terrain family):
+Parkour per-family mean levels at the final checkpoint:
 
-| Terrain level | 0 | 1 | 2 | 3 | 4 | 5 |
-| --- | --- | --- | --- | --- | --- | --- |
-| S-Dog falls | 0 | 0 | 0 | 0 | 0 | 0 |
-| S-Dog planar tracking MSE | 0.027 | 0.027 | 0.027 | 0.047 | 0.058 | 0.084 |
-| Go2 falls | 0 | 0 | 1 | 0 | 0 | 0 |
-| Go2 planar tracking MSE | 0.030 | 0.030 | 0.035 | 0.049 | 0.075 | 0.105 |
+| Family | level | Family | level |
+| --- | --- | --- | --- |
+| stairs_30 | 5.03 | stairs_30_inv | 4.13 |
+| slope | 5.01 | slope_inv | 4.29 |
+| stairs_30_straight | 5.35 | stairs_30_inv_straight | 5.97 |
+| hurdle | 4.44 | gap | 0.00 |
+| climb | 1.23 | stairs_inv_high_straight | 2.02 |
 
-![Rough terrain training curves](docs/assets/compare_rough_curves.png)
-
-![Per-level tracking error](docs/assets/compare_level_tracking.png)
-
-Read this as *no regression*, not as a ranking: flat-ground linear tracking is identical, Go2 is slightly better on yaw tracking and total reward, S-Dog is slightly better on every rough-terrain level. Differences are within single-seed noise, `reward` mixes robot-dependent quantities (torque, mass, velocity distribution) and must not be compared across robots, and the Go2 rough run shared the GPU with the Go2 flat run for part of its wall time.
+The first-stage Rough policy tracks velocity and traverses the 6-row rough curriculum. The second-stage Parkour policy learns stairs/slopes but does not yet solve the `gap`/`climb` special families within the 10k-iteration budget; the 22.7% failure fraction reflects those episodes. These are single-seed training results, not a paper reproduction or a hardware deployment claim.
 
 ## Project structure
 
@@ -108,7 +107,7 @@ src/config/  # robot and task configuration
 src/assets/  # robot models and scene resources
 agents/      # SuperMimic algorithm
 scripts/     # training and playback entry points
-tools/       # environment setup and checks
+tools/       # environment setup, checks and offline parkour terrain builder
 docs/        # installation and task documentation
 ```
 
@@ -116,6 +115,8 @@ docs/        # installation and task documentation
 
 - [Algorithm notes](agents/README.md): components, interfaces and provenance.
 - [S-Dog configuration](src/config/sdog/): robot, control and task parameters.
+- [S-Dog task provenance](src/tasks/locomotion/sdog_supermimic/NOTICE.md): PROOF/Parkour adaptation and robot differences.
 - [Go2 configuration](src/config/go2/): robot, control and task parameters.
+- [Parkour task provenance](src/tasks/locomotion/go2_supermimic/NOTICE.md): upstream terrain and reward sources.
 
-This project is released under the [MIT License](LICENSE); the copyright notice of the upstream project is preserved. Algorithms and robot assets follow the license and provenance notes shipped with each directory.
+The project uses the MIT license and keeps upstream notices; imported algorithm and robot assets follow the licenses in their own directories.

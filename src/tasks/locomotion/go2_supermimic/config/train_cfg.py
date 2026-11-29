@@ -11,6 +11,7 @@ from pathlib import Path
 TASK_MODES = {
     "Unitree-Go2-SuperMimic-Flat": "flat",
     "Unitree-Go2-SuperMimic-Rough": "rough",
+    "Unitree-Go2-SuperMimic-Parkour": "parkour",
 }
 
 
@@ -27,7 +28,7 @@ class SuperMimicTrainConfig:
     max_iterations: int | None = None
     """覆盖runner目标总轮数；未指定时沿用配置，续训仍解释为目标总轮数。"""
     save_interval: int | None = None
-    """覆盖runner保存间隔；最后一轮也保存，塌缩护栏预警时跳过该保存点。"""
+    """覆盖runner保存间隔；最后一轮也保存，塌缩护栏预警不影响保存。"""
     log_interval: int | None = None
     """覆盖终端分区日志间隔；仅在指标汇总完成的轮次打印。"""
     metric_interval: int | None = None
@@ -51,7 +52,7 @@ class SuperMimicTrainConfig:
     wm_bf16: bool | None = None
     """覆盖世界模型MLP的BF16开关；需要原生BF16 CUDA设备，输出及状态积分仍为FP32。"""
     actor_bf16: bool | None = None
-    """覆盖策略MLP的BF16开关；归一化、MoE分组卷积、门控融合仍为FP32。"""
+    """覆盖策略MLP的BF16开关；观测归一化、潜变量融合与mask仍为FP32。"""
     critic_bf16: bool | None = None
     """覆盖价值MLP的BF16开关；输出、价值损失和返回递推仍为FP32。"""
     log_root: str = "logs/supermimic"
