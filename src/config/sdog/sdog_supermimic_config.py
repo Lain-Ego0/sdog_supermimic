@@ -37,10 +37,10 @@ class SdogCfg(BaseConfig):
         # ---------- 策略与价值网络 ----------
         actor_hidden: tuple[int, ...] = (512, 256, 128)
         critic_hidden: tuple[int, ...] = (512, 256, 128)
-        prop_encoder_hidden: tuple[int, ...] = (128, 64)
-        height_encoder_hidden: tuple[int, ...] = (64, 32)
-        prop_latent_dim: int = 32  # 前三维直接监督当前机身线速度。
-        height_latent_dim: int = 32
+        prop_encoder_hidden: tuple[int, ...] = (256, 128)
+        height_encoder_hidden: tuple[int, ...] = (128,)
+        prop_latent_dim: int = 64  # 前三维直接监督当前机身线速度。
+        height_latent_dim: int = 64
         velocity_loss_coef: float = 1.0  # 真实同一时刻机身线速度的MSE监督权重。
 
         # ---------- 优化与排期 ----------
@@ -210,6 +210,7 @@ class SdogCfg(BaseConfig):
         outer_flat_width_m = 20.0
         max_init_level = 0
         curriculum = True
+        warmup_iterations = 0  # Parkour 前若干轮只使用非特殊地形；PROOF 论文为1500。
         field_resolution_m = 0.02
         field_half_m = 6.5
         field_cache_dir = "logs/heightfields"
@@ -295,6 +296,9 @@ class SdogCfg(BaseConfig):
             joint_acc_l2 = -2.5e-7
             joint_torques_l2_soft_limit = -1e-4
             joint_power_l1 = -2e-5
+            joint_velocity_l2 = -2e-4
+            joint_power_variance = -2e-6
+            joint_power_limit = -10.0
             joint_pos_limits = -10.0
             action_rate_l2 = -0.1
             action_smoothness_l2 = -0.01
@@ -303,5 +307,5 @@ class SdogCfg(BaseConfig):
             feet_air_time_variance = -0.1
             feet_stumble = -1.0
             feet_slide = -2.5e-2
-            is_alive = 0.1
+            is_alive = 1.0
             termination_penalty = -100.0

@@ -19,6 +19,9 @@ class ParkourRewardScales:
     joint_acc_l2 = -2.5e-7
     joint_torques_l2_soft_limit = -1e-4
     joint_power_l1 = -2e-5
+    joint_velocity_l2 = -2e-4
+    joint_power_variance = -2e-6
+    joint_power_limit = -10.0
     joint_pos_limits = -10.0
     action_rate_l2 = -0.01
     action_smoothness_l2 = -0.01
@@ -27,7 +30,7 @@ class ParkourRewardScales:
     feet_air_time_variance = -0.1
     feet_stumble = -0.5
     feet_slide = -2.5e-2
-    is_alive = 0.1
+    is_alive = 1.0
     termination_penalty = -100.0
     stuck = -1.0
     cheat = -1.0
@@ -45,6 +48,7 @@ def parkour_config(source: SdogCfg) -> SdogCfg:
     cfg.terrain.outer_flat_width_m = 20.0
     cfg.terrain.max_init_level = 0
     cfg.terrain.curriculum = True
+    cfg.terrain.warmup_iterations = 1500
     cfg.teacher.exteroceptive_dropout = 0.4
     cfg.commands.parkour = True
     cfg.commands.initial_ranges = ((-0.5, 1.1), (-0.5, 0.5), (-1.5, 1.5))
