@@ -4,7 +4,7 @@
     装配S-Dog SuperMimic基础物理环境，具体地形模式由config/env_cfgs.py选择。
 """
 
-from math import log
+from math import cos, log, radians, sin
 
 from mjlab.envs import ManagerBasedRlEnvCfg
 from mjlab.envs import mdp as envs_mdp
@@ -12,7 +12,7 @@ from mjlab.envs.mdp.actions import JointPositionActionCfg
 from mjlab.managers import SceneEntityCfg, TerminationTermCfg
 from mjlab.managers.event_manager import EventTermCfg
 from mjlab.scene import SceneCfg
-from mjlab.sensor import ContactMatch, ContactSensorCfg
+from mjlab.sensor import CameraSensorCfg, ContactMatch, ContactSensorCfg
 from mjlab.sim import MujocoCfg, SimulationCfg
 from mjlab.viewer import ViewerConfig
 
@@ -50,6 +50,14 @@ def make_sdog_supermimic_env_cfg(
             fields=("force",), reduce="netforce", num_slots=1, history_length=3,
         ),
     )
+    if cfg.student.enabled:
+        pitch = radians(-cfg.student.pitch_down_deg)
+        sensors = (*sensors, CameraSensorCfg(
+            name="depth_camera", parent_body="robot/base", pos=tuple(cfg.student.pos),
+            quat=(cos(pitch / 2), sin(pitch / 2), 0.0, 0.0), fovy=cfg.student.fovy,
+            width=cfg.student.width, height=cfg.student.height, data_types=("depth",),
+            use_textures=False, use_shadows=False,
+        ))
     scene = SceneCfg(
         entities={"robot": get_sdog_robot_cfg(cfg)},
         terrain=terrain_map.entity_cfg(),

@@ -2,6 +2,7 @@
 """内容：声明S-Dog的PROOF官方教师结构、普通地形奖励及SuperMimic训练配方。"""
 
 from dataclasses import dataclass
+import math
 
 from agents.supermimic.config import SuperMimicConfig
 from src.config.base.base_config import BaseConfig
@@ -90,6 +91,21 @@ class SdogCfg(BaseConfig):
         """官方普通地形回合级高程latent遮蔽；平地家族保持未遮蔽。"""
 
         exteroceptive_dropout = 0.4
+
+    class student:
+        """PROOF depth student 的相机与预处理；默认关闭，不影响教师训练。"""
+
+        enabled = False
+        width = 48
+        height = 27
+        fovy = 58.0
+        pos = (0.25, 0.0, 0.06)
+        pitch_down_deg = 30.0
+        depth_min = 0.1
+        depth_max = 2.0
+        crop = 2
+        history = 2
+        corrupt_prob = 0.5
 
     class sim:
         """平地和粗糙地形共用的仿真预算；物理步长以秒计。"""
