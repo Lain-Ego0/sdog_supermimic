@@ -17,7 +17,7 @@ from mjlab.utils.torch import configure_torch_backends
 
 from agents.supermimic.config import ExecutionConfig, RUNNER_RUNTIME_FIELDS
 from src.config.sdog.sdog_supermimic_config import SdogCfg
-from src.config.sdog.sdog_parkour_config import parkour_config
+from src.config.sdog.sdog_parkour_config import parkour_config, parkour_scale_config
 from src.runtime import configure_cuda_libdevice
 
 from ..config.loading import load_task_config
@@ -36,6 +36,10 @@ def _resolve_task_config(task_id: str, args: SuperMimicTrainConfig):
     mode = TASK_MODES[task_id]
     if mode == "parkour" and cfg.terrain.mode != "parkour":
         cfg = parkour_config(cfg)
+    if args.parkour_scale is not None:
+        if mode != "parkour":
+            raise ValueError("--parkour-scale is only valid for Parkour tasks")
+        cfg = parkour_scale_config(cfg, args.parkour_scale)
     cfg.terrain.mode = mode
     for field, value in (("num_envs", args.num_envs), ("seed", args.seed)):
         if value is not None:

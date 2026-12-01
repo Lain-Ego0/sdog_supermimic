@@ -36,7 +36,7 @@ def boundary_profile(asset, cell, axis, side):
             continue
         assert np.ptp(rim[:, 2]) < 1e-5, "Source triangle rim is not level"
         strips.append((rim[:, 1 - axis].min(), rim[:, 1 - axis].max(), bottom, rim[:, 2].mean()))
-    return np.array(strips)
+    return np.array(strips).reshape(-1, 4)
 
 
 def close_seams(asset):
@@ -142,7 +142,7 @@ def pack(seed, terrain_cfg, num_rows=10, num_cols=20):
     weights = np.asarray([terrain_cfg.sub_terrains[name].proportion for name in names])
     columns = np.searchsorted(np.cumsum(weights / weights.sum()), np.arange(num_cols) / num_cols + 0.001)
     data = {
-        "format_version": np.array("proof_parkour_asset_v3"),
+        "format_version": np.array("proof_parkour_asset_v4"),
         "seed": np.array(seed),
         "num_rows": np.array(num_rows),
         "num_cols": np.array(num_cols),
@@ -150,6 +150,7 @@ def pack(seed, terrain_cfg, num_rows=10, num_cols=20):
         "border_width": np.array(terrain_cfg.border_width, dtype=np.float64),
         "edge_radius": np.array(terrain_cfg.edge_radius, dtype=np.float64),
         "columns": np.asarray(names)[columns],
+        "column_variants": np.zeros(num_cols, dtype=np.int64),
     }
     probe_rng = np.random.default_rng(722)
     # 官方基线沿用历史非整数分米探针；坐标不消费地形生成随机流。
@@ -167,7 +168,14 @@ def pack(seed, terrain_cfg, num_rows=10, num_cols=20):
     for col, family_id in enumerate(columns):
         family = names[family_id]
         cfg = deepcopy(terrain_cfg.sub_terrains[family])
+        # 按同族列序均分参数变体，运行时仍使用原地形族号。
+        if family in terrain_cfg.column_overrides:
+            overrides = terrain_cfg.column_overrides[family]
+            index = np.count_nonzero(columns[:col] == family_id) * len(overrides) // np.count_nonzero(columns == family_id)
+            vars(cfg).update(overrides[index])
+            data["column_variants"][col] = index
         cfg.size = terrain_cfg.size
+        cfg.seed, cfg.column = seed, col
         cfg.horizontal_scale, cfg.vertical_scale = terrain_cfg.horizontal_scale, terrain_cfg.vertical_scale
         cfg.slope_threshold = terrain_cfg.slope_threshold
         for row in range(num_rows):

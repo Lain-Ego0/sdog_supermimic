@@ -25,6 +25,9 @@ def main():
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--num-rows", type=int, default=10)
     parser.add_argument("--num-cols", type=int, default=20)
+    parser.add_argument("--scale", type=float, default=1.0, help="Obstacle size scale in (0, 1].")
+    parser.add_argument("--stepping-scale", type=float, default=None,
+                        help="Stepping stone size scale; defaults to --scale.")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     output = (
@@ -33,10 +36,12 @@ def main():
         else Path(__file__).resolve().parents[1] / f"src/assets/terrains/proof_parkour_{args.seed}.npz"
     )
     started = perf_counter()
-    data = pack(args.seed, parkour_terrain_cfg(), args.num_rows, args.num_cols)
+    stepping_scale = args.scale if args.stepping_scale is None else args.stepping_scale
+    data = pack(args.seed, parkour_terrain_cfg(args.scale, stepping_scale), args.num_rows, args.num_cols)
     output.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(output, **data)
-    print(f"Built terrain asset: {output} ({perf_counter() - started:.3f} seconds)", flush=True)
+    print(f"Built terrain asset: {output} scale={args.scale} stepping={stepping_scale} "
+          f"({perf_counter() - started:.3f} seconds)", flush=True)
 
 
 if __name__ == "__main__":

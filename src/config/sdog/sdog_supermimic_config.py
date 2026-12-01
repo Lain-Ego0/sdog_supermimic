@@ -203,6 +203,7 @@ class SdogCfg(BaseConfig):
 
         mode = "flat"
         asset_path = ""
+        scale = 1.0  # Parkour 障碍尺寸缩放；1.0 为 PROOF/Go2 原始尺度。
         seed = None
         patch_size_m = (8.0, 8.0)
         core_rows = 6

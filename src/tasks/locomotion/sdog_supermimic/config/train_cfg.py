@@ -25,6 +25,8 @@ class SuperMimicTrainConfig:
     """覆盖并行环境数量；训练至少使用两个并行环境。"""
     seed: int | None = None
     """覆盖任务及网络随机种子。"""
+    parkour_scale: float | None = None
+    """覆盖Parkour障碍尺寸缩放；资产按logs/terrain/proof_parkour_sdog_scaleNN.npz读取。"""
     max_iterations: int | None = None
     """覆盖runner目标总轮数；未指定时沿用配置，续训仍解释为目标总轮数。"""
     save_interval: int | None = None

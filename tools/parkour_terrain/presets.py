@@ -1,9 +1,10 @@
 # Copyright (c) 2026-2027 zh
-"""内容：集中声明当前 Parkour 十族地形参数与锐边裁剪区。"""
+"""内容：集中声明当前 Parkour 地形族参数与锐边裁剪区。"""
 
 from types import SimpleNamespace
 
 from . import generators
+from .stepping_stones import mesh_stepping_stones_terrain
 
 CROPS = {
     "gap": ((-3.9, 3.9), (-2.0, 2.0), (-0.5, 0.5)),
@@ -12,15 +13,32 @@ CROPS = {
 }
 
 
-def parkour_terrain_cfg():
-    """采用 PROOF ae910b8 参数并移除离散障碍，保留其余地形的相对权重。"""
-    return SimpleNamespace(
+SCALE_FIELDS = (
+    "gap_width_range", "gap_depth_range", "wall_height_range",
+    "stair_height_range", "island_height_offset_range",
+    "gap_range", "shift_range", "height_range", "floor_depth_range",
+)
+STEPPING_FIELDS = (
+    "stone_size_range", "gap_range", "shift_range", "height_range", "floor_depth_range",
+)
+
+
+def parkour_terrain_cfg(scale: float = 1.0, stepping_scale: float = 1.0):
+    """八种地形按 scale 缩放，梅花桩按 stepping_scale 单独缩放；两者取 1.0 时复现 Go2 尺度。"""
+    if not 0.0 < scale <= 1.0:
+        raise ValueError(f"Parkour terrain scale must be in (0, 1], got {scale}")
+    if not 0.0 < stepping_scale <= 1.0:
+        raise ValueError(f"Parkour stepping scale must be in (0, 1], got {stepping_scale}")
+    cfg = SimpleNamespace(
         size=(8.0, 8.0),
         border_width=20.0,
         edge_radius=0.05,
         horizontal_scale=0.1,
         vertical_scale=0.01,
         slope_threshold=0.75,
+        column_overrides={
+            "gap": ({}, {"island_height_offset_range": (-0.15, 0.15)}),
+        },
         sub_terrains={
             "stairs_30": SimpleNamespace(
                 function=generators.mesh_pyramid_stairs_terrain,
@@ -64,42 +82,6 @@ def parkour_terrain_cfg():
                 stair_height_range=(0.08, 0.2),
                 stair_width=0.3,
                 size=(8.0, 8.0),
-                slope_threshold=0.75,
-            ),
-            "slope": SimpleNamespace(
-                function=generators.pyramid_sloped_rough_terrain,
-                noise_range=(-0.08, 0.08),
-                noise_step=0.01,
-                downsampled_scale=0.2,
-                roughness_type="random",
-                roughness_strengths=(0.4, 0.7, 1.0),
-                apply_roughness=0.8,
-                center_platform_width=2.0,
-                inverted=False,
-                proportion=0.05,
-                slope_range=(0.0, 0.45),
-                border_width=0.1,
-                size=(8.0, 8.0),
-                horizontal_scale=0.1,
-                vertical_scale=0.01,
-                slope_threshold=0.75,
-            ),
-            "slope_inv": SimpleNamespace(
-                function=generators.pyramid_sloped_rough_terrain,
-                noise_range=(-0.08, 0.08),
-                noise_step=0.01,
-                downsampled_scale=0.2,
-                roughness_type="random",
-                roughness_strengths=(0.4, 0.7, 1.0),
-                apply_roughness=0.8,
-                center_platform_width=3.0,
-                inverted=True,
-                proportion=0.05,
-                slope_range=(0.0, 0.45),
-                border_width=0.1,
-                size=(8.0, 8.0),
-                horizontal_scale=0.1,
-                vertical_scale=0.01,
                 slope_threshold=0.75,
             ),
             "stairs_30_straight": SimpleNamespace(
@@ -146,7 +128,7 @@ def parkour_terrain_cfg():
                 vertical_scale=0.01,
                 wall_height_noise_range=(-0.05, 0.05),
                 apply_edge_half_wall=0.5,
-                proportion=0.05,
+                proportion=0.1,
                 wall_height_range=(0.2, 0.45),
                 wall_width_range=(0.2, 0.4),
                 wall_length_range=(6.0, 7.0),
@@ -218,5 +200,29 @@ def parkour_terrain_cfg():
                 vertical_scale=0.01,
                 slope_threshold=0.75,
             ),
+            "stepping_stones": SimpleNamespace(
+                function=mesh_stepping_stones_terrain,
+                proportion=0.10,
+                num_levels=10,
+                platform_width=2.0,
+                stone_size_range=(0.40, 0.15),
+                gap_range=(0.10, 0.50),
+                shift_range=(0.02, 0.05),
+                height_range=(0.01, 0.06),
+                floor_depth_range=(1.5, 2.5),
+            ),
         },
     )
+    for name, sub_terrain in cfg.sub_terrains.items():
+        fields = STEPPING_FIELDS if name == "stepping_stones" else SCALE_FIELDS
+        factor = stepping_scale if name == "stepping_stones" else scale
+        for field, value in vars(sub_terrain).items():
+            if field in fields:
+                setattr(sub_terrain, field, (value[0] * factor, value[1] * factor))
+    for overrides in cfg.column_overrides.values():
+        for override in overrides:
+            for field in SCALE_FIELDS:
+                if field in override:
+                    value = override[field]
+                    override[field] = (value[0] * scale, value[1] * scale)
+    return cfg

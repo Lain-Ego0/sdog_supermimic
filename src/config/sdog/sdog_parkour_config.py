@@ -42,6 +42,7 @@ def parkour_config(source: SdogCfg) -> SdogCfg:
     cfg = source
     cfg.terrain.mode = "parkour"
     cfg.terrain.seed = 17
+    cfg.terrain.scale = 1.0
     cfg.terrain.asset_path = "src/assets/terrains/proof_parkour_17.npz"
     cfg.terrain.core_rows, cfg.terrain.num_cols = 10, 20
     cfg.terrain.patch_size_m = (8.0, 8.0)
@@ -83,4 +84,14 @@ def parkour_config(source: SdogCfg) -> SdogCfg:
     cfg.domain_randomization.push_interval_s = 10.0
     cfg.domain_randomization.push_velocity_range = {"x": (-0.5, 0.5), "y": (-0.5, 0.5)}
     cfg.reward.scales = ParkourRewardScales()
+    return cfg
+
+
+def parkour_scale_config(source: SdogCfg, scale: float) -> SdogCfg:
+    """切换到指定 S-Dog 障碍缩放资产；资产由离线构建器生成到 logs/terrain。"""
+    if not 0.0 < scale <= 1.0:
+        raise ValueError(f"Parkour scale must be in (0, 1], got {scale}")
+    cfg = source if source.terrain.mode == "parkour" else parkour_config(source)
+    cfg.terrain.scale = scale
+    cfg.terrain.asset_path = f"logs/terrain/proof_parkour_sdog_scale{int(round(scale * 100)):02d}.npz"
     return cfg
