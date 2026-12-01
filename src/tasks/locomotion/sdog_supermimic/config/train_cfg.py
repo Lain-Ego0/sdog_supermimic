@@ -26,6 +26,16 @@ class SuperMimicTrainConfig:
     seed: int | None = None
     """覆盖任务及网络随机种子。"""
     parkour_scale: float | None = None
+    terrain_asset: Path | None = None
+    """覆盖 Parkour 地形资产路径；用于对照旧资产或指定自定义资产。"""
+    max_init_level: int | None = None
+    """覆盖课程初始等级下限；仅 Parkour 生效，用于前沿微调。"""
+    forward_speed_scale: float | None = None
+    """按比例缩放特殊地形前向速度命令区间；仅 Parkour 生效。"""
+    no_feet_height: bool = False
+    """消融：关闭世界模型四足净空输入。"""
+    no_pit: bool = False
+    """消融：关闭 gap/stepping stones 掉坑终止。"""
     """覆盖Parkour障碍尺寸缩放；资产按logs/terrain/proof_parkour_sdog_scaleNN.npz读取。"""
     max_iterations: int | None = None
     """覆盖runner目标总轮数；未指定时沿用配置，续训仍解释为目标总轮数。"""

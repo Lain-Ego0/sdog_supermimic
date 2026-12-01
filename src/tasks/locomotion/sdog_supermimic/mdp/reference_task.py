@@ -23,7 +23,7 @@ from .reference_state import (
 )
 from .state_spec import (
     AIR_TIME, COMMAND_OVERRIDE, COMMAND_TIMER, CONTACT, CONTACT_TIME, CONTEXT_DIM,
-    CONTEXT_ENCODER_BIAS, CONTEXT_EXTEROCEPTIVE_MASK, ELAPSED_TIME, FIRST_CONTACT,
+    CONTEXT_ENCODER_BIAS, CONTEXT_EXTEROCEPTIVE_MASK, CONTEXT_ORIGIN, CONTEXT_TERRAIN_FAMILY, ELAPSED_TIME, FIRST_CONTACT,
     FOOT_NAMES, FORWARD, HEADING_TARGET, LAST_AIR_TIME, LAST_CONTACT_TIME,
     JOINT_NAMES, MEMORY_DIM, PARKOUR_CONTEXT_DIM, PREVIOUS_ACTION, PREVIOUS_PREVIOUS_ACTION, STANDING,
 )
@@ -45,10 +45,15 @@ class SdogReferenceTaskModel:
         self.root_quat = slice(PHYSICAL_DIM, PHYSICAL_DIM + 4)
         self.default_joint_pos = default_joint_pos.to(device=self.device, dtype=torch.float32).clone()
         self.joint_limits = joint_limits.to(device=self.device, dtype=torch.float32).clone()
+        self.torque_limit_nominal = torch.tensor(
+            [cfg.control.effort_limit[kind] for _ in FOOT_NAMES for kind in ("hip", "thigh", "calf")],
+            dtype=torch.float32, device=self.device)
         self.reward_scales = cfg.to_dict()["reward"]["scales"]
         self.dynamics = ResidualDynamics(self.dt, cfg.control.decimation)
         self.kinematics = SdogKinematics(device=self.device)
         if self.parkour:
+            self.pit_family = torch.tensor(
+                [name in ("gap", "stepping_stones") for name in PARKOUR_FAMILIES], device=self.device)
             self.special_family = torch.tensor([name in SPECIAL_FAMILIES for name in PARKOUR_FAMILIES], device=self.device)
             self.edge_family = torch.tensor([name in EDGE_FAMILIES for name in PARKOUR_FAMILIES], device=self.device)
             axis = self.default_joint_pos.new_tensor((-.01, .01))
@@ -65,10 +70,8 @@ class SdogReferenceTaskModel:
         foot_axis = torch.tensor((-.015, .015), device=self.device)
         self.foot_scan_points = torch.stack(torch.meshgrid(foot_axis, foot_axis, indexing="ij"), -1).reshape(-1, 2)
         self.heightmap_dim = self.scan_points.shape[0]
-        self.replay_feature_indices = torch.tensor(
-            (HEIGHT.start, *range(FEET.start, FEET.stop), VELOCITY_HEADING.start + 2),
-            dtype=torch.long, device=self.device)
-        self.model_input_dim = PHYSICAL_DIM - 3 + 12 + 12 + 16 + self.heightmap_dim
+        self.model_input_dim = (PHYSICAL_DIM - 3 + 12 + 12 + 16 + self.heightmap_dim
+                                + (4 if cfg.env.use_feet_height else 0))
         noise = cfg.noise.noise_scales
         self.noise_amplitude = self.default_joint_pos.new_tensor(
             (noise.base_ang_vel,) * 3 + (noise.projected_gravity,) * 3 + (0.,) * 3
@@ -78,9 +81,9 @@ class SdogReferenceTaskModel:
             observation_dim=45, privileged_dim=cfg.env.num_critic_obs, context_dim=PARKOUR_CONTEXT_DIM if self.parkour else CONTEXT_DIM,
             memory_dim=MEMORY_DIM, command_dim=3, heightmap_dim=self.heightmap_dim,
             history_length=cfg.env.num_obs_history,
-            semantic_id=("sdog_proof_parkour_ae910b8_contact_events_residual_fk_v1" if self.parkour else
-                         "sdog_proof_teacher_ae910b8_contact_events_residual_fk_v3"),
-            model_id="supermimic_proof_teacher_v2")
+            semantic_id=("sdog_proof_parkour_ae910b8_contact_events_residual_fk_v2" if self.parkour else
+                         "sdog_proof_teacher_ae910b8_contact_events_residual_fk_v4"),
+            model_id="supermimic_proof_teacher_v3")
 
     # ---------- 真实物理状态 ----------
 
@@ -107,6 +110,9 @@ class SdogReferenceTaskModel:
             raise ValueError("Calf collision geometry count differs between legs")
         self.calf_geom_ids = torch.tensor(groups, device=self.device)
         self.actuator_ids = robot.indexing.ctrl_ids
+        ids = self.actuator_ids.cpu().numpy()
+        self.torque_limit_nominal = torch.tensor(env.sim.mj_model.actuator_forcerange[ids, 1].copy(),
+                                                dtype=torch.float32, device=self.device)
         # JOINT_TORQUE 来自 data.actuator_force（按执行器分组），奖励中的功率项
         # 需要与 JOINT_VELOCITY（按腿的 hip/thigh/calf）对齐；只重排奖励读取，
         # 不改变状态/世界模型的 torque 特征顺序。
@@ -207,16 +213,12 @@ class SdogReferenceTaskModel:
         return self.model_input_from_heightmap(state, action, self.actor_heightmap(state))
 
     def model_input_from_heightmap(self, state: TaskState, action: Tensor, heightmap: Tensor) -> Tensor:
-        """复用调用方在同一状态上计算的高程，保持原输入拼接顺序。"""
-        return torch.cat((self.physical_features(state), action, state.memory[:, PREVIOUS_ACTION],
-                          self.simulation_context(state), heightmap), -1)
-
-    def supervised_model_input(self, state: TaskState, action: Tensor, recorded: TaskState) -> Tensor:
-        """保留原监督协议：记录pose处的起伏半精度舍入，加预测机身高度。"""
-        recorded_relief = (self.actor_heightmap(recorded) - recorded.physical[:, HEIGHT]).half().float()
-        scan = recorded_relief + state.physical[:, HEIGHT]
-        return torch.cat((self.physical_features(state), action, state.memory[:, PREVIOUS_ACTION],
-                          self.simulation_context(state), scan), -1)
+        """复用当前预测位姿的高程，末尾追加FL/FR/RL/RR四足净空。"""
+        features = torch.cat((self.physical_features(state), action, state.memory[:, PREVIOUS_ACTION],
+                              self.simulation_context(state), heightmap), -1)
+        if not self.cfg.env.use_feet_height:
+            return features
+        return torch.cat((features, self.feet_height(state.physical)), -1)
 
     def privileged(self, state: TaskState) -> Tensor:
         return self.privileged_from_heightmap(state, self.actor_heightmap(state))
@@ -356,10 +358,9 @@ class SdogReferenceTaskModel:
                                delta[:, MODEL_HISTORY_CONTACT].sigmoid(), delta[:, MODEL_EVENTS].sigmoid()), -1)
         return self.physical_state(generalized, auxiliary)
 
-    def model_error(self, current: TaskState, predicted: TaskState, target: TaskState,
-                    recorded_current: TaskState) -> Tensor:
+    def model_error(self, current: TaskState, predicted: TaskState, target: TaskState) -> Tensor:
         """按目标状态坐标监督广义物理误差；接触使用预测概率残差。"""
-        del current, recorded_current
+        del current
         return torch.cat((self.dynamics.error(self.generalized_state(predicted), self.generalized_state(target)),
                           self.independent_auxiliary(predicted) - self.independent_auxiliary(target)), -1)
 
@@ -373,42 +374,31 @@ class SdogReferenceTaskModel:
                              for name, value in self.reward_terms(state, action, next_state, failure).items())
 
     def hard_termination(self, state: TaskState) -> Tensor:
-        return ((state.physical[:, 3] > -math.cos(self.cfg.reward.fall_angle))
-                | (state.physical[:, BASE_CONTACT_FORCE].squeeze(-1) > self.cfg.reward.base_contact_threshold))
+        failure = ((state.physical[:, 3] > -math.cos(self.cfg.reward.fall_angle))
+                   | (state.physical[:, BASE_CONTACT_FORCE].squeeze(-1) > self.cfg.reward.base_contact_threshold))
+        if self.parkour and self.cfg.terrain.use_pit_termination:
+            pit, margin = self._pit_status(state)
+            failure = failure | (pit & (margin < 0))
+        return failure
 
-    def soft_termination(self, state: TaskState) -> Tensor:
-        # 倾角平滑沿用现有SuperMimic；新增base接触保持来源硬阈值，不私自另设软化尺度。
-        tilt = torch.acos((-state.physical[:, 3]).clamp(-1 + 1e-4, 1 - 1e-4))
+    def terminal_event_label(self, result) -> Tensor:
+        """终态接触含终止转移，不读取reset后状态或截断标签。"""
+        return (result.final_state.physical[:, BASE_CONTACT_FORCE].squeeze(-1)
+                > self.cfg.reward.base_contact_threshold).float()
+
+    def _pit_status(self, state: TaskState):
+        pit = self.pit_family[state.context[:, CONTEXT_TERRAIN_FAMILY].long()]
+        margin = (self.world_position(state)[:, 2] - state.context[:, CONTEXT_ORIGIN][:, 2]
+                  + self.cfg.reward.gap_pit_depth_m)
+        return pit, margin
+
+    def imagined_failure(self, predicted: TaskState, event_probability: Tensor) -> Tensor:
+        """倾角与独立接触头概率并集；沟壑和梅花桩另并入掉坑失败。"""
+        tilt = torch.acos((-predicted.physical[:, 3]).clamp(-1 + 1e-4, 1 - 1e-4))
         orientation = torch.sigmoid((tilt - self.cfg.reward.fall_angle) / math.radians(self.cfg.reward.fall_softness_deg))
-        base_contact = state.physical[:, BASE_CONTACT_FORCE].squeeze(-1) > self.cfg.reward.base_contact_threshold
-        return torch.where(base_contact, torch.ones_like(orientation), orientation)
-
-    def _replay_events(self, window):
-        """独立完整窗口入口复用与延迟读取相同的事件列定义。"""
-        physical = torch.cat((window.initial.physical[:, None], window.targets.physical), 1)
-        return self._events_from_features(physical[..., self.replay_feature_indices], window.valid)
-
-    @staticmethod
-    def _events_from_features(features, valid):
-        feet = features[..., 1:13].reshape(*features.shape[:-1], 4, 3)
-        height = features[..., :1] + feet[..., 2]
-        contact = height < .035
-        flight = ~contact.any(-1)
-        changes = (contact[:, 1:] != contact[:, :-1]).sum(-1)
-        hard_motion = features[..., 13].abs() > .6
-        return changes, flight, hard_motion, ~valid[:, -1]
-
-    @staticmethod
-    def _selection_from_events(events):
-        changes, flight, hard_motion, falls = events
-        priority = changes.sum(-1).float() + flight.sum(-1).float() + 4.0 * falls.float()
-        worthy = (flight.sum(-1) >= 2) | hard_motion.any(-1) | falls
-        return priority, worthy
-
-    def replay_selection(self, window):
-        """完整窗口的显式事件接口；只求值一次接触、飞行和跌倒。"""
-        return self._selection_from_events(self._replay_events(window))
-
-    def replay_selection_from_features(self, features, valid):
-        """候选只读取十四列后评分，不触及其余状态、记忆或动作。"""
-        return self._selection_from_events(self._events_from_features(features, valid))
+        failure = 1 - (1 - orientation) * (1 - event_probability)
+        if self.parkour and self.cfg.terrain.use_pit_termination:
+            pit, margin = self._pit_status(predicted)
+            pit_probability = torch.where(pit, torch.sigmoid(-margin / self.cfg.reward.gap_pit_softness_m), 0.)
+            failure = torch.where(pit, 1 - (1 - failure) * (1 - pit_probability), failure)
+        return failure

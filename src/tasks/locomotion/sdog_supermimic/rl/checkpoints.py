@@ -45,7 +45,7 @@ def build_playback_policy(source: PlaybackSource, adapter) -> torch.nn.Module:
 
 def checkpoint_actor(checkpoint: dict):
     """只装配actor，以严格权重加载核对网络结构和维度。"""
-    if checkpoint["format"] != "supermimic_proof_teacher_v2":
+    if checkpoint["format"] != "supermimic_proof_teacher_v3":
         raise ValueError("Incompatible SuperMimic velocity-policy checkpoint format")
     spec = AlgorithmSpec(**checkpoint["spec"])
     algorithm = SuperMimicConfig(**checkpoint["config"])

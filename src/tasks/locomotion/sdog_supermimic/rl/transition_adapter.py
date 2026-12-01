@@ -95,18 +95,8 @@ class SdogTransitionAdapter:
             eligible = [name != "flat" for name in self.map.family_names]
             self.terrain_family_rows = {}
         self.mask_eligible = torch.tensor(eligible, device=self.device)
-        # PROOF teacher warm-up：前若干轮只从非特殊地形族出生。
-        self._base_family_ids = self.terrain_curriculum.family_ids.clone()
-        if self.cfg.terrain.mode == "parkour":
-            warmup = [index for index, name in enumerate(self.map.family_names) if name not in SPECIAL_FAMILIES]
-            if not warmup:
-                raise ValueError("Parkour warm-up requires at least one non-special terrain family")
-            self._warmup_family_ids = torch.tensor(warmup, dtype=torch.long, device=self.device)
-        else:
-            self._warmup_family_ids = None
         self.terrain_half_size = torch.tensor(
             (self.map.rows * self.map.size[0] / 2 + 4., self.map.cols * self.map.size[1] / 2 + 4.), device=self.device)
-        self.context_version = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
         self._state = None
         self._play_commands = None
         self.last_metrics = {}
@@ -149,13 +139,6 @@ class SdogTransitionAdapter:
             return
         terrain = self.raw_env.scene.terrain
         self.terrain_curriculum.sample(ids)
-        if self.cfg.terrain.mode == "parkour" and not self.play:
-            if self.terrain_curriculum.control_steps < self.cfg.terrain.warmup_iterations:
-                choices = self._warmup_family_ids[torch.randint(
-                    self._warmup_family_ids.numel(), (ids.numel(),), device=self.device)]
-                self.terrain_curriculum.family_ids[ids] = choices
-            else:
-                self.terrain_curriculum.family_ids[ids] = self._base_family_ids[ids]
         terrain.env_origins[ids] = self.terrain_curriculum.origins(ids)
         # 同步原生可视化元数据，课程计算仍只有当前adapter这一处。
         terrain.terrain_levels[ids] = self.terrain_curriculum.levels[ids] + self.map.row_offset
@@ -196,7 +179,6 @@ class SdogTransitionAdapter:
         else:
             self._state.data[ids] = reset_state.data
         self.terrain_curriculum.reset(ids, self.robot.data.root_link_pos_w[ids, :2])
-        self.context_version[ids] += 1
         for values in self._episode_reward_sums.values():
             values[ids] = 0
 
@@ -242,7 +224,6 @@ class SdogTransitionAdapter:
     @torch.no_grad()
     def step(self, actions):
         before = self._state
-        versions = self.context_version.clone()
         _, _, _, raw_truncated, _ = self.raw_env.step(actions)
         physical = self.task.read_physical(self.raw_env)
         contact_sensor = self.raw_env.scene["feet_ground_contact"]
@@ -271,7 +252,7 @@ class SdogTransitionAdapter:
                                  command_stage_iteration=float(self.command_curriculum.iteration))
         self.last_metrics.update({f"terrain_level/{name}": self.terrain_curriculum.levels[rows].float().mean()
                                   for name, rows in self.terrain_family_rows.items()})
-        return EnvStep(final, self._state, reward, terminated, truncated, versions)
+        return EnvStep(final, self._state, reward, terminated, truncated)
 
     # ---------- 课程持久化与资源释放 ----------
 

@@ -6,10 +6,10 @@ from mjlab.envs.mdp.events import resolve_env_ids
 
 
 PARKOUR_FAMILIES = (
-    "stairs_30", "stairs_30_inv", "slope", "slope_inv", "discrete",
-    "stairs_30_straight", "stairs_30_inv_straight", "hurdle", "gap", "climb", "stairs_inv_high_straight",
+    "stairs_30", "stairs_30_inv", "stairs_30_straight", "stairs_30_inv_straight",
+    "hurdle", "gap", "climb", "stairs_inv_high_straight", "stepping_stones",
 )
-SPECIAL_FAMILIES = ("gap", "climb", "hurdle", "stairs_inv_high_straight")
+SPECIAL_FAMILIES = ("gap", "climb", "hurdle", "stairs_inv_high_straight", "stepping_stones")
 FORWARD_FAMILIES = (*SPECIAL_FAMILIES, "stairs_30_straight", "stairs_30_inv_straight")
 EDGE_FAMILIES = ("gap", "climb", "stairs_inv_high_straight")
 

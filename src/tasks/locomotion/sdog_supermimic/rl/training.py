@@ -40,7 +40,25 @@ def _resolve_task_config(task_id: str, args: SuperMimicTrainConfig):
         if mode != "parkour":
             raise ValueError("--parkour-scale is only valid for Parkour tasks")
         cfg = parkour_scale_config(cfg, args.parkour_scale)
+    if args.terrain_asset is not None:
+        if mode != "parkour":
+            raise ValueError("--terrain-asset is only valid for Parkour tasks")
+        cfg.terrain.asset_path = str(Path(args.terrain_asset).expanduser().resolve())
+    if args.max_init_level is not None:
+        if mode != "parkour":
+            raise ValueError("--max-init-level is only valid for Parkour tasks")
+        cfg.terrain.max_init_level = args.max_init_level
+    if args.forward_speed_scale is not None:
+        if mode != "parkour":
+            raise ValueError("--forward-speed-scale is only valid for Parkour tasks")
+        if args.forward_speed_scale <= 0.0:
+            raise ValueError(f"--forward-speed-scale must be positive, got {args.forward_speed_scale}")
+        low, high = cfg.commands.forward_ranges[0]
+        cfg.commands.forward_ranges = ((low * args.forward_speed_scale, high * args.forward_speed_scale),
+                                       *cfg.commands.forward_ranges[1:])
     cfg.terrain.mode = mode
+    cfg.env.use_feet_height = not args.no_feet_height
+    cfg.terrain.use_pit_termination = not args.no_pit
     for field, value in (("num_envs", args.num_envs), ("seed", args.seed)):
         if value is not None:
             setattr(cfg.env, field, value)
@@ -59,7 +77,7 @@ def _resolve_task_config(task_id: str, args: SuperMimicTrainConfig):
 def _run_origin(task_id: str, args: SuperMimicTrainConfig, device: str, resume: Path | None, source: Path | None) -> dict:
     """记录运行入口参数和源路径，任务配置统一保存于 task_config.json。"""
     arguments = asdict(args)
-    for name in ("resume", "task_config"):
+    for name in ("resume", "task_config", "terrain_asset"):
         value = arguments[name]
         arguments[name] = str(value) if value is not None else None
     return {"task_id": task_id, "started_at": datetime.now().astimezone().isoformat(),

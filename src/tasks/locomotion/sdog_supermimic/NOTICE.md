@@ -2,17 +2,17 @@
 
 # S-Dog PROOF 教师任务来源
 
-本任务包以 [quadruped_supermimic@heightmap](https://github.com/kkmjj0721/quadruped_supermimic/tree/heightmap)（`cea7921`）的 Go2 高程图教师包为骨架，替换为 S-Dog V2.01 的资产与配置。教师结构与普通地形奖励基准为 [proof-loco@ae910b8](https://github.com/syw-robotics/proof-loco/tree/ae910b821d635f04226489df80bdd77d1d7b0b82)；二阶段 Parkour 地形与配方同样来自该提交。
+本任务包为 S-Dog V2.01 的 PROOF 高程图教师实现，包含十帧本体观测、当前高程、Parkour 课程与二阶段地形。教师网络与普通地形奖励遵循 PROOF 论文结构，机器人资产、PD、动作尺度与足端碰撞按 S-Dog 适配。
 
-| 本项目位置 | 上游/参考位置 | 对齐内容及 S-Dog 适配 |
+| 本项目位置 | 结构基准 | 对齐内容及 S-Dog 适配 |
 |---|---|---|
-| `mdp/reference_task.py`、`state_spec.py` | 参考 Go2 包同名文件 | 10帧45维本体、当前162点高程、80维特权状态＋高程162＋main式任务记忆43，总285；关节顺序 FL/FR/RL/RR × hip/thigh/calf 与 S-Dog 资产一致。 |
-| `mdp/reference_kinematics.py` | 参考 Go2 包同名文件、BlinkMimic `d264658` | S-Dog 每足是独立焊接刚体，按完整刚体树递推，并新增 `foot_yaw`、`foot_volume_points`；不假设 Go2 的13刚体结构。 |
-| `mdp/reference_rewards.py`、配置 | 参考 Go2 包及 `proof-loco@ae910b8` | 普通地形23项、Parkour 23项权重沿用参考；力矩软限幅的 `torque_limit_nominal` 按 RS02 峰值改为 17 N·m，其余阈值保持参考值。 |
+| `mdp/reference_task.py`、`state_spec.py` | PROOF 教师接口 | 10帧45维本体、当前162点高程、80维特权状态＋高程162＋main式任务记忆43，总285；关节顺序 FL/FR/RL/RR × hip/thigh/calf 与 S-Dog 资产一致。 |
+| `mdp/reference_kinematics.py` | PROOF 运动学与 BlinkMimic `d264658` | S-Dog 每足是独立焊接刚体，按完整刚体树递推，并新增 `foot_yaw`、`foot_volume_points`；不假设 Go2 的13刚体结构。 |
+| `mdp/reference_rewards.py`、配置 | PROOF 奖励 | 普通地形23项、Parkour 23项权重沿用参考；力矩软限幅的 `torque_limit_nominal` 按 RS02 峰值改为 17 N·m，其余阈值保持参考值。 |
 | `mdp/terrains.py` | 原 Ri-5036 HIM 地形与 PROOF 地形配置 | 保留原有地形并追加正反金字塔斜坡；S-Dog 高程扫描采用参考的 9×18、1.7×0.8 m、0.1 m。 |
-| `mdp/parkour.py`、`parkour_terrains.py` | 参考 Go2 包同名文件、`proof-loco@ae910b8` | 读取 `src/assets/terrains/proof_parkour_17.npz` 的十族地形；离线几何与许可位于 `tools/parkour_terrain/`。 |
-| `sdog_supermimic_env_cfg.py` | 参考 `go_supermimic_env_cfg.py` | 传感器、执行器、初始位姿换为 S-Dog；小腿碰撞每腿1个几何体，任务按腿聚合并兼容参考的每腿2个。 |
-| `rl/*` | 参考 Go2 包同名文件 | 训练/播放/检查点接口保持一致；检查点任务键为 `sdog_task`，日志目录为 `sdog_supermimic`。 |
+| `mdp/parkour.py`、`parkour_terrains.py` | PROOF Parkour 地形 | 读取 `src/assets/terrains/proof_parkour_17.npz` 中 `presets.py` 声明的地形族（二十列，含实底梅花桩）；离线几何与许可位于 `tools/parkour_terrain/`。 |
+| `sdog_supermimic_env_cfg.py` | PROOF 环境接口 | 传感器、执行器、初始位姿换为 S-Dog；小腿碰撞每腿1个几何体，任务按腿聚合并兼容参考的每腿2个。 |
+| `rl/*` | PROOF 训练接口 | 训练/播放/检查点接口保持一致；检查点任务键为 `sdog_task`，日志目录为 `sdog_supermimic`。 |
 
 S-Dog 资产、PD、动作尺度、默认站姿与自碰撞设置沿用本项目原有 S-Dog 接入（见 `src/assets/robots/sdog/REFERENCE_NOTICE.md`）。参考实现为 IsaacLab3／PhysX，本项目为 MjLab1.6／MuJoCo；不将代码对拍或短时训练当作作者性能复现或真机验证。
 

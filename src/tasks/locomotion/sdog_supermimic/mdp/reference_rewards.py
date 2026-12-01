@@ -35,8 +35,8 @@ def reference_reward_terms(task, state, action, next_state, failure):
     joint_torque = physical[:, JOINT_TORQUE][:, task.torque_joint_order]
     joint_power = joint_torque * physical[:, JOINT_VELOCITY]
     torque_squared = torque.square()
-    soft_excess = (torque - cfg.torque_soft_factor * cfg.torque_limit_nominal).clamp_min(0)
-    at_hard_limit = torque >= cfg.torque_hard_factor * cfg.torque_limit_nominal
+    soft_excess = (torque - cfg.torque_soft_factor * task.torque_limit_nominal).clamp_min(0)
+    at_hard_limit = torque >= cfg.torque_hard_factor * task.torque_limit_nominal
     torque_penalty = (torque_squared + cfg.torque_over_soft_scale * soft_excess.square()
                       + cfg.torque_over_hard_scale * torque_squared * at_hard_limit)
     last_air_time = next_state.memory[:, LAST_AIR_TIME]

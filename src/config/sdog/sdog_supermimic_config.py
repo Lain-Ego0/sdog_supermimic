@@ -20,10 +20,6 @@ class SdogCfg(BaseConfig):
         # ---------- 采集与回放 ----------
         replay_capacity: int = 1000
         collect_steps: float = 2.5  # 每轮平均真实控制步，2／3步交替。
-        wm_prioritized_frac: float = 0.25
-        wm_archive_frac: float = 0.25
-        archive_size: int = 100000
-        archive_keep_prob: float = 0.02
 
         # ---------- 世界模型与想象 ----------
         wm_hidden: tuple[int, ...] = (1024, 1024, 1024)
@@ -51,7 +47,6 @@ class SdogCfg(BaseConfig):
         wm_optimizer: str = "muon_adam"
         muon_weight_decay: float = 0.1
         warmup_iterations: int = 0
-        wm_rewarmup_iterations: int = 1500
         critic_warmup_iterations: int = 500
         actor_ramp_iterations: int = 1000
         lr_decay_iterations: int = 30000
@@ -68,8 +63,6 @@ class SdogCfg(BaseConfig):
         # ---------- 编译与回滚 ----------
         compile_imagination: bool = True  # 编译想象单步、完整lambda-return与critic损失。
         compile_backend: str = "inductor"
-        collapse_falls: float = 3.0
-        collapse_interval: int = 50
 
     class env:
         """固定任务协议的维度、环境规模及回合预算。"""
@@ -80,6 +73,7 @@ class SdogCfg(BaseConfig):
         seed = 0
         episode_length_s = 20.0
         num_obs_history = 10
+        use_feet_height = True  # 世界模型输入追加四足净空。
         history_size = num_obs_history
         num_observations = 45
         num_obs = num_observations * num_obs_history
@@ -227,7 +221,8 @@ class SdogCfg(BaseConfig):
         outer_flat_width_m = 20.0
         max_init_level = 0
         curriculum = True
-        warmup_iterations = 0  # Parkour 前若干轮只使用非特殊地形；PROOF 论文为1500。
+        warmup_iterations = 0  # Parkour 前若干轮只使用非特殊地形。
+        use_pit_termination = True  # gap/stepping stones 掉坑终止与想象失败。
         field_resolution_m = 0.02
         field_half_m = 6.5
         field_cache_dir = "logs/heightfields"
@@ -285,6 +280,8 @@ class SdogCfg(BaseConfig):
         fall_angle = 1.5
         fall_softness_deg = 5.0  # 保留SuperMimic已有的想象倾角软失败。
         base_contact_threshold = 5.0
+        gap_pit_depth_m = 0.25
+        gap_pit_softness_m = 0.05
         command_threshold = 0.1
         stand_still_command_threshold = 0.1  # main：命令平移模长加偏航绝对值不超过阈值时启用。
         foot_slip_command_threshold = 0.1  # main：命令平移模长加偏航绝对值超过阈值时启用。

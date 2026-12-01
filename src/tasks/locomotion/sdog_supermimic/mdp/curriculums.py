@@ -41,6 +41,8 @@ class TerrainCurriculum:
         self.map = terrain_map
         self.enabled = enabled and not terrain_map.plane
         self.device = torch.device(device)
+        if not 0 <= max_init_level < terrain_map.rows:
+            raise ValueError(f"max_init_level must be in [0, {terrain_map.rows}), got {max_init_level}")
         self.control_steps = 0
         # MjLab按环境编号连续分列，而非逐环境循环交错分配。
         counts = torch.from_numpy(_proportional_counts(num_envs, np.asarray(terrain_map.proportions))).to(device)
@@ -49,7 +51,10 @@ class TerrainCurriculum:
         self.levels = torch.zeros(num_envs, device=device, dtype=torch.long)
         self.episode_start_pos_w = torch.zeros(num_envs, 2, device=device)
         self.commanded_displacement_w = torch.zeros_like(self.episode_start_pos_w)
-        if not self.enabled and not terrain_map.plane:
+        if self.enabled and max_init_level > 0:
+            # 前沿微调：所有环境从指定等级以上开始，避免先爬课程。
+            self.levels = torch.randint(int(max_init_level), terrain_map.rows, (num_envs,), device=device)
+        elif not self.enabled and not terrain_map.plane:
             self.levels = torch.randint(terrain_map.rows, (num_envs,), device=device)
 
     @property

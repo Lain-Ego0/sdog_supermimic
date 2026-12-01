@@ -97,7 +97,7 @@ def parkour_generator(cfg):
 
 
 class ParkourSurface(TerrainSurface):
-    """精确碰撞前向与 2 cm 高程梯度代理共用实际 MuJoCo 碰撞模型。"""
+    """查询精确实体表面，提供感知高程与2cm梯度代理。"""
 
     @classmethod
     def from_model(cls, model, device, terrain_map):
@@ -109,7 +109,7 @@ class ParkourSurface(TerrainSurface):
         data = mujoco.MjData(model)
         mujoco.mj_kinematics(model, data)
         # 缓存标识延续现有高程缓存约定，由碰撞数据与扫描分辨率共同决定。
-        identity = hashlib.sha256(b"proof_parkour_collision_v3")
+        identity = hashlib.sha256(b"proof_parkour_collision_v4")
         identity.update(np.float64(self.res).tobytes())
         identity.update(half.tobytes())
         pieces, samples, triangles = [], [np.zeros(4, dtype=np.float32)], []
@@ -218,6 +218,8 @@ class ParkourSurface(TerrainSurface):
         for index in np.argsort(top)[::-1]:
             first = np.floor((boxes[index, :2] + half) / self.surface_cell).astype(int)
             last = np.floor((boxes[index, 2:] + half) / self.surface_cell).astype(int)
+            # 正侧边框从核心闭边界开始，也属于最后一个核心查询格。
+            first = np.minimum(first, shape - 1)
             for x in range(max(first[0], 0), min(last[0] + 1, shape[0])):
                 for y in range(max(first[1], 0), min(last[1] + 1, shape[1])):
                     candidates.setdefault((x, y), []).append(index)
@@ -315,7 +317,7 @@ class ParkourSurface(TerrainSurface):
         return torch.where(inside, height, -torch.inf).amax(dim=-1)
 
     def height(self, xy):
-        """精确前向；想象反传沿用扫描栅格的双线性位置导数。"""
+        """前向使用实体表面高度；反传沿用扫描栅格位置导数。"""
         actual = self.collision_height(xy)
         if not xy.requires_grad:
             return actual
