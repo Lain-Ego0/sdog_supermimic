@@ -21,6 +21,7 @@ from .reference_state import (
     JOINT_TORQUE, JOINT_VELOCITY, MODEL_CONTACT, MODEL_EVENTS, MODEL_HISTORY_CONTACT, PHYSICAL_DIM, POSE,
     ROBOT_STATE, VELOCITY_HEADING, body_planar_velocity, body_vertical_velocity, yaw_rotate_inverse,
 )
+from .symmetry import SDOG_ACTOR_SYMMETRY
 from .state_spec import (
     AIR_TIME, COMMAND_OVERRIDE, COMMAND_TIMER, CONTACT, CONTACT_TIME, CONTEXT_DIM,
     CONTEXT_ENCODER_BIAS, CONTEXT_EXTEROCEPTIVE_MASK, CONTEXT_ORIGIN, CONTEXT_TERRAIN_FAMILY, ELAPSED_TIME, FIRST_CONTACT,
@@ -33,6 +34,7 @@ class SdogReferenceTaskModel:
     """真实采集与想象共用教师观测、残差状态、奖励和回合记忆。"""
 
     observation_term_dims = (3, 3, 3, 12, 12, 12)
+    actor_symmetry = SDOG_ACTOR_SYMMETRY
 
     def __init__(self, cfg, default_joint_pos: Tensor, joint_limits: Tensor, surface, device="cpu"):
         self.parkour = cfg.terrain.mode == "parkour"
@@ -83,7 +85,7 @@ class SdogReferenceTaskModel:
             history_length=cfg.env.num_obs_history,
             semantic_id=("sdog_proof_parkour_ae910b8_contact_events_residual_fk_v2" if self.parkour else
                          "sdog_proof_teacher_ae910b8_contact_events_residual_fk_v4"),
-            model_id="supermimic_proof_teacher_v3")
+            model_id="supermimic_proof_teacher_v4")
 
     # ---------- 真实物理状态 ----------
 

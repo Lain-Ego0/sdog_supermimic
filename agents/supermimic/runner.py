@@ -38,7 +38,7 @@ class SuperMimicRunner:
         if collection_groups is None:
             collection_groups = torch.zeros(env.num_envs, dtype=torch.long, device=self.device)
         self.deterministic_collection_mask = stratified_collection_mask(collection_groups, cfg.collect_det_frac)
-        self.actor = make_actor(self.spec, cfg, self.task.observation_term_dims).to(self.device)
+        self.actor = make_actor(self.spec, cfg, self.task.observation_term_dims, self.task.actor_symmetry).to(self.device)
         self.policy = self.actor
         self.model = self._make_world_model().to(self.device)
         self.critic = Critic(self.spec.privileged_dim, cfg.critic_hidden).to(self.device)

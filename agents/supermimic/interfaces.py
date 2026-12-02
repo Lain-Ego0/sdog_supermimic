@@ -13,6 +13,18 @@ from torch import Tensor
 
 
 @dataclass(frozen=True)
+class ActorSymmetry:
+    """由任务提供观测、高程、动作与线速度的左右反射表示。"""
+
+    observation_permutation: tuple[int, ...]
+    observation_signs: tuple[float, ...]
+    heightmap_permutation: tuple[int, ...]
+    action_permutation: tuple[int, ...]
+    action_signs: tuple[float, ...]
+    velocity_signs: tuple[float, ...]
+
+
+@dataclass(frozen=True)
 class AlgorithmSpec:
     """描述网络维度及当前任务的静态语义标签。"""
 

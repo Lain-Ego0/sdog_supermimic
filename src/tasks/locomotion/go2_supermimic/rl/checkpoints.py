@@ -19,6 +19,7 @@ from src.config.go2.go2_reference_supermimic_config import Go2ReferenceCfg
 
 from ..config.loading import load_task_config
 from ..mdp.reference_task import Go2ReferenceTaskModel
+from ..mdp.symmetry import GO2_ACTOR_SYMMETRY
 
 
 @dataclass(frozen=True)
@@ -49,7 +50,8 @@ def checkpoint_actor(checkpoint: dict):
         raise ValueError("Incompatible SuperMimic velocity-policy checkpoint format")
     spec = AlgorithmSpec(**checkpoint["spec"])
     algorithm = SuperMimicConfig(**checkpoint["config"])
-    actor = make_actor(spec, algorithm, Go2ReferenceTaskModel.observation_term_dims)
+    actor = make_actor(spec, algorithm, Go2ReferenceTaskModel.observation_term_dims,
+                          GO2_ACTOR_SYMMETRY)
     actor.load_state_dict(checkpoint["actor"], strict=True)
     return actor.eval().requires_grad_(False), algorithm
 
