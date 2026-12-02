@@ -109,15 +109,16 @@ class SdogReferenceTaskModel:
         if len({len(indices) for indices in groups}) != 1:
             raise ValueError("Calf collision geometry count differs between legs")
         self.calf_geom_ids = torch.tensor(groups, device=self.device)
-        self.actuator_ids = robot.indexing.ctrl_ids
+        # S-Dog执行器按hip/thigh/calf分组生成，与腿优先的JOINT_NAMES不同序；
+        # 控制量、PD增益按执行器序读取，力矩统一取关节序的qfrc_actuator。
+        compiled = env.sim.mj_model
+        joint_ids = [compiled.joint("robot/" + name).id for name in JOINT_NAMES]
+        actuator_of_joint = {int(joint): index for index, joint in enumerate(compiled.actuator_trnid[:, 0])}
+        self.actuator_ids = torch.tensor([actuator_of_joint[joint] for joint in joint_ids],
+                                         dtype=torch.long, device=self.device)
         ids = self.actuator_ids.cpu().numpy()
-        self.torque_limit_nominal = torch.tensor(env.sim.mj_model.actuator_forcerange[ids, 1].copy(),
+        self.torque_limit_nominal = torch.tensor(compiled.actuator_forcerange[ids, 1].copy(),
                                                 dtype=torch.float32, device=self.device)
-        # JOINT_TORQUE 来自 data.actuator_force（按执行器分组），奖励中的功率项
-        # 需要与 JOINT_VELOCITY（按腿的 hip/thigh/calf）对齐；只重排奖励读取，
-        # 不改变状态/世界模型的 torque 特征顺序。
-        self.torque_joint_order = torch.tensor(
-            [robot.actuator_names.index(name) for name in JOINT_NAMES], dtype=torch.long, device=self.device)
         gain, bias = env.sim.model.actuator_gainprm, env.sim.model.actuator_biasprm
         self.actuator_gain = gain[:, self.actuator_ids, 0] if gain.ndim == 3 else gain[self.actuator_ids, 0]
         self.actuator_bias = bias[:, self.actuator_ids, :3] if bias.ndim == 3 else bias[self.actuator_ids, :3]
@@ -140,14 +141,14 @@ class SdogReferenceTaskModel:
             position, yaw, body_position, site_position,
             data.projected_gravity_b, data.root_link_lin_vel_w, data.root_link_ang_vel_b,
             data.joint_pos, data.default_joint_pos, data.joint_vel, data.joint_acc, data.site_lin_vel_w,
-            sensor.found, sensor.force, sensor.force_history, data.actuator_force,
+            sensor.found, sensor.force, sensor.force_history, data.qfrc_actuator,
             calf_history, base_history, sim.ctrl[:], sim.actuator_length[:], sim.actuator_velocity[:],
             data.root_link_quat_w)
 
     def _read_physical_tensors(self, position, yaw, body_position, site_position, gravity,
                                linear_velocity, angular_velocity, joint_position, default_joint,
                                joint_velocity, joint_acceleration, site_velocity, found, foot_force,
-                               foot_history, actuator_force, calf_history, base_history, control,
+                               foot_history, joint_torque, calf_history, base_history, control,
                                actuator_length, actuator_velocity, quaternion) -> Tensor:
         """纯张量坐标变换与拼接，输出独立于仿真存储的物理状态。"""
         limbs = (body_position[:, self.hip_ids], body_position[:, self.knee_ids], site_position[:, self.foot_ids])
@@ -168,7 +169,7 @@ class SdogReferenceTaskModel:
         return torch.cat((height, gravity, yaw_rotate_inverse(linear_velocity, yaw), angular_velocity,
                           joint_position - default_joint, joint_velocity, *relative, position[:, :2], yaw[:, None],
                           joint_acceleration, site_velocity[:, self.foot_ids, :2].flatten(1), (found > 0).float(),
-                          foot_force.flatten(1), actuator_force, calf_force, base_force, computed_torque,
+                          foot_force.flatten(1), joint_torque, calf_force, base_force, computed_torque,
                           history_contact, stumble, calf_contact, quaternion), -1)
 
     def world_position(self, state: TaskState) -> Tensor:

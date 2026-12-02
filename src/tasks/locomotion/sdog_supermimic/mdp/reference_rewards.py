@@ -32,7 +32,7 @@ def reference_reward_terms(task, state, action, next_state, failure):
     foot_speed_squared = foot_velocity.square().sum(-1)
     # 来源先截断限幅前PD力矩，再对24Nm软阈值和28.5Nm硬阈值追加惩罚。
     torque = physical[:, COMPUTED_TORQUE].abs().clamp(max=cfg.torque_clip)
-    joint_torque = physical[:, JOINT_TORQUE][:, task.torque_joint_order]
+    joint_torque = physical[:, JOINT_TORQUE]
     joint_power = joint_torque * physical[:, JOINT_VELOCITY]
     torque_squared = torque.square()
     soft_excess = (torque - cfg.torque_soft_factor * task.torque_limit_nominal).clamp_min(0)
