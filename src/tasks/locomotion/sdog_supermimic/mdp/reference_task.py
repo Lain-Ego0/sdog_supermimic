@@ -86,7 +86,7 @@ class SdogReferenceTaskModel:
             history_length=cfg.env.num_obs_history,
             semantic_id=("sdog_proof_parkour_ae910b8_contact_events_residual_fk_v2" if self.parkour else
                          "sdog_proof_teacher_ae910b8_contact_events_residual_fk_v4"),
-            model_id="supermimic_proof_teacher_v4")
+            model_id="supermimic_proof_teacher_v5")
 
     # ---------- 真实物理状态 ----------
 
