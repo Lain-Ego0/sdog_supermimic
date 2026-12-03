@@ -23,10 +23,11 @@ from .reference_state import (
 )
 from .symmetry import SDOG_ACTOR_SYMMETRY
 from .state_spec import (
-    AIR_TIME, COMMAND_OVERRIDE, COMMAND_TIMER, CONTACT, CONTACT_TIME, CONTEXT_DIM,
+    AIR_TIME, COMMAND_OVERRIDE, COMMAND_TIMER, CONTACT, CONTACT_TIME, CONTEXT_DIM, CONTEXT_DYNAMICS,
+    SIMULATION_CONTEXT_DIM,
     CONTEXT_ENCODER_BIAS, CONTEXT_EXTEROCEPTIVE_MASK, CONTEXT_ORIGIN, CONTEXT_TERRAIN_FAMILY, ELAPSED_TIME, FIRST_CONTACT,
     FOOT_NAMES, FORWARD, HEADING_TARGET, LAST_AIR_TIME, LAST_CONTACT_TIME,
-    JOINT_NAMES, MEMORY_DIM, PARKOUR_CONTEXT_DIM, PREVIOUS_ACTION, PREVIOUS_PREVIOUS_ACTION, STANDING,
+    JOINT_NAMES, MEMORY_DIM, PREVIOUS_ACTION, PREVIOUS_PREVIOUS_ACTION, STANDING,
 )
 
 
@@ -72,7 +73,7 @@ class SdogReferenceTaskModel:
         foot_axis = torch.tensor((-.015, .015), device=self.device)
         self.foot_scan_points = torch.stack(torch.meshgrid(foot_axis, foot_axis, indexing="ij"), -1).reshape(-1, 2)
         self.heightmap_dim = self.scan_points.shape[0]
-        self.model_input_dim = (PHYSICAL_DIM - 3 + 12 + 12 + 16 + self.heightmap_dim
+        self.model_input_dim = (PHYSICAL_DIM - 3 + 12 + 12 + SIMULATION_CONTEXT_DIM + self.heightmap_dim
                                 + (4 if cfg.env.use_feet_height else 0))
         noise = cfg.noise.noise_scales
         self.noise_amplitude = self.default_joint_pos.new_tensor(
@@ -80,7 +81,7 @@ class SdogReferenceTaskModel:
             + (noise.joint_pos,) * 12 + (noise.joint_vel,) * 12 + (0.,) * 12) * cfg.noise.noise_level
         self.spec = AlgorithmSpec(
             state_dim=PHYSICAL_DIM + 4, delta_dim=PHYSICAL_DIM - 45, action_dim=12,
-            observation_dim=45, privileged_dim=cfg.env.num_critic_obs, context_dim=PARKOUR_CONTEXT_DIM if self.parkour else CONTEXT_DIM,
+            observation_dim=45, privileged_dim=cfg.env.num_critic_obs, context_dim=CONTEXT_DIM,
             memory_dim=MEMORY_DIM, command_dim=3, heightmap_dim=self.heightmap_dim,
             history_length=cfg.env.num_obs_history,
             semantic_id=("sdog_proof_parkour_ae910b8_contact_events_residual_fk_v2" if self.parkour else
@@ -121,9 +122,47 @@ class SdogReferenceTaskModel:
         ids = self.actuator_ids.cpu().numpy()
         self.torque_limit_nominal = torch.tensor(compiled.actuator_forcerange[ids, 1].copy(),
                                                 dtype=torch.float32, device=self.device)
+        self.dof_ids = torch.tensor(compiled.jnt_dofadr[joint_ids].copy(), dtype=torch.long, device=self.device)
+        self.limb_body_ids = torch.tensor(
+            [compiled.body("robot/" + name.removesuffix("_joint")).id for name in JOINT_NAMES],
+            dtype=torch.long, device=self.device)
+        self.base_body_id = compiled.body("robot/base").id
+        self.simulation_model = env.sim.model
+        self.nominal_base_mass = torch.tensor(compiled.body_mass[self.base_body_id], dtype=torch.float32,
+                                              device=self.device)
+        self.nominal_limb_mass = torch.tensor(compiled.body_mass[self.limb_body_ids.cpu().numpy()].copy(),
+                                              dtype=torch.float32, device=self.device)
+        self.nominal_kp = torch.tensor(compiled.actuator_gainprm[ids, 0].copy(), dtype=torch.float32,
+                                       device=self.device)
+        self.nominal_kd = torch.tensor(-compiled.actuator_biasprm[ids, 2].copy(), dtype=torch.float32,
+                                       device=self.device)
+        self.nominal_armature = torch.tensor(compiled.dof_armature[self.dof_ids.cpu().numpy()].copy(),
+                                            dtype=torch.float32, device=self.device)
         gain, bias = env.sim.model.actuator_gainprm, env.sim.model.actuator_biasprm
         self.actuator_gain = gain[:, self.actuator_ids, 0] if gain.ndim == 3 else gain[self.actuator_ids, 0]
         self.actuator_bias = bias[:, self.actuator_ids, :3] if bias.ndim == 3 else bias[self.actuator_ids, :3]
+
+    def dynamics_context(self, ids):
+        """读取共享或逐环境展开的真实参数，按腿优先关节序归一化。"""
+        mass = self.simulation_model.body_mass
+        base_mass = (mass[ids, self.base_body_id, None] if mass.ndim == 2 else
+                     mass[self.base_body_id].expand(ids.numel(), 1))
+        limb_mass = (mass[ids][:, self.limb_body_ids] if mass.ndim == 2
+                     else mass[self.limb_body_ids].expand(ids.numel(), -1))
+        gain, bias = self.simulation_model.actuator_gainprm, self.simulation_model.actuator_biasprm
+        kp = (gain[ids][:, self.actuator_ids, 0] if gain.ndim == 3
+              else gain[self.actuator_ids, 0].expand(ids.numel(), -1))
+        kd = (-bias[ids][:, self.actuator_ids, 2] if bias.ndim == 3
+              else -bias[self.actuator_ids, 2].expand(ids.numel(), -1))
+        friction, armature = self.simulation_model.dof_frictionloss, self.simulation_model.dof_armature
+        friction = (friction[ids][:, self.dof_ids] if friction.ndim == 2
+                    else friction[self.dof_ids].expand(ids.numel(), -1))
+        armature = (armature[ids][:, self.dof_ids] if armature.ndim == 2
+                    else armature[self.dof_ids].expand(ids.numel(), -1))
+        return torch.cat(((base_mass - self.nominal_base_mass) / 1.5,
+                          limb_mass / self.nominal_limb_mass - 1., kp / self.nominal_kp - 1.,
+                          kd / self.nominal_kd - 1., friction / .2,
+                          (armature - self.nominal_armature) / .01), -1)
 
     def configure_collection_compile(self, *, enabled, backend):
         """只编译纯张量快照核，MjLab惰性属性和步号在eager边界解析。"""
@@ -210,7 +249,7 @@ class SdogReferenceTaskModel:
     @staticmethod
     def simulation_context(state: TaskState) -> Tensor:
         return torch.cat((state.context[:, :1], state.context[:, CONTEXT_COM],
-                          state.context[:, CONTEXT_ENCODER_BIAS]), -1)
+                          state.context[:, CONTEXT_ENCODER_BIAS], state.context[:, CONTEXT_DYNAMICS]), -1)
 
     def model_input(self, state: TaskState, action: Tensor) -> Tensor:
         return self.model_input_from_heightmap(state, action, self.actor_heightmap(state))

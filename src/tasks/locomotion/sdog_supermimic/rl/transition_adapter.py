@@ -21,7 +21,7 @@ from ..sdog_supermimic_env_cfg import make_sdog_supermimic_env_cfg
 from ..mdp.curriculums import CommandCurriculum, TerrainCurriculum
 from ..mdp.parkour import PARKOUR_FAMILIES, SPECIAL_FAMILIES
 from ..mdp.state_spec import (
-    CONTEXT_ENCODER_BIAS, CONTEXT_FRICTION, CONTEXT_TERRAIN_FAMILY,
+    CONTEXT_DYNAMICS, CONTEXT_ENCODER_BIAS, CONTEXT_FRICTION, CONTEXT_TERRAIN_FAMILY,
     CONTEXT_EXTEROCEPTIVE_MASK, CONTEXT_ORIGIN, CONTEXT_RANGES, CONTEXT_ZERO_PROBABILITY,
     COMMAND_OVERRIDE,
 )
@@ -163,6 +163,7 @@ class SdogTransitionAdapter:
         context[:, CONTEXT_EXTEROCEPTIVE_MASK] = (enabled | ~eligible).float()
         if self.cfg.terrain.mode == "parkour":
             context[:, CONTEXT_TERRAIN_FAMILY] = self.column_family_ids[self.terrain_curriculum.family_ids[ids]]
+        context[:, CONTEXT_DYNAMICS] = self.task.dynamics_context(ids)
         return context
 
     def _reset_rows(self, ids):
