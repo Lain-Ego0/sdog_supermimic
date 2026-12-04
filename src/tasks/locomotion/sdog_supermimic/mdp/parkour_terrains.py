@@ -327,6 +327,9 @@ class ParkourSurface(TerrainSurface):
     def _build_edge_index(self, lines, half):
         self.edge_cell = 0.25
         half = half + self.edge_radius
+        if len(lines) == 0:
+            # 无锐边的资产用域外占位段表达空集合；空间索引与查询都落在栅格外。
+            lines = np.asarray([[[1e6, 1e6, 0.0], [1e6 + 1.0, 1e6, 0.0]]])
         shape = np.ceil(2 * half / self.edge_cell).astype(int)
         self.edge_half = torch.tensor(half, dtype=torch.float32, device=self.device)
         cells = {}

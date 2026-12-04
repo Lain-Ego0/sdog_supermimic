@@ -5,6 +5,7 @@ from mjlab.envs import ManagerBasedRlEnvCfg
 
 from src.config.sdog.sdog_supermimic_config import SdogCfg
 from src.config.sdog.sdog_parkour_config import parkour_config
+from src.config.sdog.sdog_robocon2027_config import robocon2027_config
 
 from ..sdog_supermimic_env_cfg import make_sdog_supermimic_env_cfg
 
@@ -16,6 +17,8 @@ def resolve_sdog_supermimic_cfg(
     cfg = sdog_cfg if sdog_cfg is not None else SdogCfg()
     if terrain_mode == "parkour" and cfg.terrain.mode != "parkour":
         cfg = parkour_config(cfg)
+    if terrain_mode == "robocon" and cfg.terrain.mode != "robocon":
+        cfg = robocon2027_config(cfg)
     if terrain_mode is not None:
         cfg.terrain.mode = terrain_mode
     if play:
@@ -53,3 +56,10 @@ def sdog_parkour_env_cfg(
 ) -> ManagerBasedRlEnvCfg:
     """创建资产布局驱动的二阶段 Parkour 环境配置。"""
     return _make_env_cfg(play, sdog_cfg, "parkour", terrain_map)
+
+
+def sdog_robocon_env_cfg(
+    play: bool = False, *, sdog_cfg: SdogCfg | None = None, terrain_map=None,
+) -> ManagerBasedRlEnvCfg:
+    """创建 ROBOCON2027 障碍课程环境配置。"""
+    return _make_env_cfg(play, sdog_cfg, "robocon", terrain_map)

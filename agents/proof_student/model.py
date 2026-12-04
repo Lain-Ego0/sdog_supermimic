@@ -103,3 +103,25 @@ class DepthStudent(nn.Module):
         if self.train_actor:
             modules.append(self.teacher.actor)
         return [parameter for module in modules for parameter in module.parameters()]
+
+
+class ActionStudent(nn.Module):
+    """动作级学生：深度卷积 latent 与教师本体 latent 直接回归教师动作，去掉高度 latent 瓶颈。"""
+
+    def __init__(self, teacher, latent_dim: int = 64, history: int = 2):
+        super().__init__()
+        self.teacher = teacher
+        for parameter in self.teacher.parameters():
+            parameter.requires_grad_(False)
+        self.depth_encoder = DepthEncoder(latent_dim, history)
+        self.head = _mlp(latent_dim + 45 + latent_dim, (256, 128), 12)
+
+    def forward(self, history: torch.Tensor, depth: torch.Tensor) -> torch.Tensor:
+        normalized = self.teacher.normalizer(self.teacher.flatten_history(history))
+        prop_latent = self.teacher.prop_encoder(normalized)
+        current = normalized.index_select(-1, self.teacher.current_frame_indices)
+        depth_latent = self.depth_encoder(depth)[:, -1]
+        return self.head(torch.cat((prop_latent, current, depth_latent), -1))
+
+    def trainable_parameters(self):
+        return [parameter for module in (self.depth_encoder, self.head) for parameter in module.parameters()]

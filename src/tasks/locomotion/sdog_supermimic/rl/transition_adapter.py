@@ -19,7 +19,7 @@ from .mjlab_step import step_manual_reset
 from ..config.env_cfgs import resolve_sdog_supermimic_cfg
 from ..sdog_supermimic_env_cfg import make_sdog_supermimic_env_cfg
 from ..mdp.curriculums import CommandCurriculum, TerrainCurriculum
-from ..mdp.parkour import PARKOUR_FAMILIES, SPECIAL_FAMILIES
+from ..mdp.families import terrain_families
 from ..mdp.state_spec import (
     CONTEXT_DYNAMICS, CONTEXT_ENCODER_BIAS, CONTEXT_FRICTION, CONTEXT_TERRAIN_FAMILY,
     CONTEXT_EXTEROCEPTIVE_MASK, CONTEXT_ORIGIN, CONTEXT_RANGES, CONTEXT_ZERO_PROBABILITY,
@@ -76,16 +76,17 @@ class SdogTransitionAdapter:
         self.base_body_id = self.raw_env.sim.mj_model.body("robot/base").id
         self.nominal_body_ipos = torch.as_tensor(
             self.raw_env.sim.mj_model.body_ipos[self.base_body_id].copy(), device=self.device)
-        self.command_curriculum = CommandCurriculum(self.cfg.commands, self.map.family_names, self.device)
         self.terrain_curriculum = TerrainCurriculum(
             self.map, self.num_envs, self.cfg.terrain.max_init_level, enabled=self.cfg.terrain.curriculum,
             episode_length_s=self.cfg.env.episode_length_s, device=self.device)
         if not self.map.plane:
             self.terrain_curriculum.family_ids.copy_(terrain.terrain_types)
-        if self.cfg.terrain.mode == "parkour":
+        if self.cfg.terrain.mode in ("parkour", "robocon"):
+            families = terrain_families(self.cfg.terrain.mode)
             self.column_family_ids = torch.tensor(
-                [PARKOUR_FAMILIES.index(name) for name in self.map.family_names], device=self.device)
-            eligible = [name not in SPECIAL_FAMILIES for name in self.map.family_names]
+                [families.names.index(name) for name in self.map.family_names], device=self.device)
+            eligible = [name not in families.special for name in self.map.family_names]
+            forward_names = families.forward
             env_families = [self.map.family_names[index] for index in self.terrain_curriculum.family_ids.cpu().tolist()]
             self.terrain_family_rows = {
                 name: torch.tensor([index for index, family in enumerate(env_families) if family == name], device=self.device)
@@ -93,7 +94,10 @@ class SdogTransitionAdapter:
             }
         else:
             eligible = [name != "flat" for name in self.map.family_names]
+            forward_names = ()
             self.terrain_family_rows = {}
+        self.command_curriculum = CommandCurriculum(
+            self.cfg.commands, self.map.family_names, forward_names, self.device)
         self.mask_eligible = torch.tensor(eligible, device=self.device)
         self.terrain_half_size = torch.tensor(
             (self.map.rows * self.map.size[0] / 2 + 4., self.map.cols * self.map.size[1] / 2 + 4.), device=self.device)
@@ -161,7 +165,7 @@ class SdogTransitionAdapter:
         eligible = self.mask_eligible[self.terrain_curriculum.family_ids[ids]]
         enabled = torch.rand(ids.numel(), device=self.device) >= self.cfg.teacher.exteroceptive_dropout
         context[:, CONTEXT_EXTEROCEPTIVE_MASK] = (enabled | ~eligible).float()
-        if self.cfg.terrain.mode == "parkour":
+        if self.cfg.terrain.mode in ("parkour", "robocon"):
             context[:, CONTEXT_TERRAIN_FAMILY] = self.column_family_ids[self.terrain_curriculum.family_ids[ids]]
         context[:, CONTEXT_DYNAMICS] = self.task.dynamics_context(ids)
         return context

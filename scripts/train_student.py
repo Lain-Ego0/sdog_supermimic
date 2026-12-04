@@ -40,6 +40,12 @@ def main() -> None:
     args = parser.parse_args()
     device = torch.device(args.device)
     payloads = [torch.load(path, map_location="cpu", weights_only=True) for path in args.data]
+    keys = ("depth_interval", "camera_pos", "camera_pitch", "heightmap_mask")
+    first = tuple(payloads[0][key] for key in keys)
+    for path, payload in zip(args.data, payloads, strict=True):
+        values = tuple(payload[key] for key in keys)
+        if values != first:
+            raise ValueError(f"Student data {path} disagrees on {keys}: {values} != {first}")
     data = {name: torch.cat([payload[name] for payload in payloads]).to(device)
             for name in ("history", "depth", "action", "height_latent", "mask")}
     teacher, _ = checkpoint_actor(torch.load(args.checkpoint, map_location="cpu", weights_only=False))
@@ -93,6 +99,8 @@ def main() -> None:
         "student": student.state_dict(),
         "data": [str(path) for path in args.data],
         "camera_pos": payloads[0].get("camera_pos"), "camera_pitch": payloads[0].get("camera_pitch"),
+        "depth_interval": payloads[0]["depth_interval"], "min_level": payloads[0]["min_level"],
+        "heightmap_mask": payloads[0]["heightmap_mask"],
     }, args.output)
     print(f"[INFO] saved {args.output}")
 

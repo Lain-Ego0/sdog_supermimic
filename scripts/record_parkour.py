@@ -13,15 +13,11 @@
 from __future__ import annotations
 
 import argparse
-import shutil
-import subprocess
 from pathlib import Path
+import shutil
 import sys
 
 import imageio.v2 as imageio
-import imageio_ffmpeg
-import numpy as np
-from PIL import Image, ImageDraw, ImageFont
 import torch
 
 if __package__ in {None, ""}:
@@ -29,32 +25,12 @@ if __package__ in {None, ""}:
 
 from src.tasks.locomotion.sdog_supermimic.rl.playback import make_playback
 
-HEADER = 64
-FONT_TITLE = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 30)
-FONT_INFO = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 20)
-
-
-# ---------- 画面叠加 ----------
-
-def _overlay(frame: np.ndarray, family: str, level: int, distance: float, failed: bool, label: str) -> np.ndarray:
-    """在画面上方叠加地形/等级/距离，失败时追加红色提示条。"""
-    image = Image.fromarray(frame)
-    draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, image.width, HEADER), fill=(0, 0, 0))
-    draw.text((18, 12), family.replace("_", " ").upper(), font=FONT_TITLE, fill=(255, 255, 255))
-    status = "FAILED" if failed else f"{distance:.1f} m"
-    text = f"{label}  L{level}  {status}"
-    draw.text((image.width - 18 - draw.textlength(text, font=FONT_INFO), 20), text, font=FONT_INFO,
-              fill=(255, 255, 255))
-    if failed:
-        draw.rectangle((0, HEADER, 150, HEADER + 34), fill=(150, 0, 0))
-        draw.text((14, HEADER + 4), "FAILED", font=FONT_INFO, fill=(255, 255, 255))
-    return np.asarray(image)
+from record_common import concat, fix_terrain, overlay
 
 
 # ---------- 单族录制 ----------
 
-def _fix_terrain(adapter, family_id: int, level: int) -> None:
+def fix_terrain(adapter, family_id: int, level: int) -> None:
     """把全部播放大厅固定在指定地形族与等级，沿用评估脚本的出生原点。"""
     def fixed(ids):
         curriculum = adapter.terrain_curriculum
@@ -86,23 +62,12 @@ def _record_episode(env, policy, family: str, level: int, args, path: Path) -> t
             distance = float(torch.linalg.norm(position - start, dim=-1)[0])
             maximum = max(maximum, distance)
             failed = failed or bool(terminated[0])
-            writer.append_data(_overlay(env.render(), family, level, maximum, failed, label))
+            writer.append_data(overlay(env.render(), family, level, maximum, failed, label))
             if failed or bool(truncated[0]) or maximum >= args.success_distance:
                 break
     finally:
         writer.close()
     return failed, maximum
-
-
-# ---------- 拼接 ----------
-
-def _concat(clips: list[Path], output: Path) -> None:
-    """按录制顺序无损拼接片段，避免二次编码。"""
-    listing = output.parent / "_concat.txt"
-    listing.write_text("".join(f"file '{clip.resolve().as_posix()}'\n" for clip in clips), encoding="utf-8")
-    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-f", "concat", "-safe", "0",
-                    "-i", str(listing), "-c", "copy", str(output)], check=True)
-    listing.unlink()
 
 
 # ---------- 主入口 ----------
@@ -138,7 +103,7 @@ def main() -> None:
     try:
         families = args.families if args.families is not None else list(dict.fromkeys(env.adapter.map.family_names))
         for family in families:
-            _fix_terrain(env.adapter, env.adapter.map.family_names.index(family), args.level)
+            fix_terrain(env.adapter, env.adapter.map.family_names.index(family), args.level)
             best_path, best_distance, best_failed = None, -1.0, True
             for attempt in range(1, args.attempts + 1):
                 path = work / f"{family}_{attempt}.mp4"
@@ -160,7 +125,7 @@ def main() -> None:
             clips.append(best_path)
             print(f"[INFO] kept {best_path.name} distance={best_distance:.2f} failed={best_failed}", flush=True)
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        _concat(clips, args.output)
+        concat(clips, args.output)
         print(f"[INFO] WROTE {args.output}", flush=True)
         shutil.rmtree(work)
     finally:

@@ -97,7 +97,7 @@ def make_sdog_supermimic_env_cfg(
             },
         ),
     }
-    if cfg.terrain.mode == "parkour":
+    if cfg.terrain.mode in ("parkour", "robocon"):
         events["reset_joints"] = EventTermCfg(
             func=reset_parkour_joints, mode="reset",
             params={"asset_cfg": SceneEntityCfg("robot", joint_names=(".*",)),

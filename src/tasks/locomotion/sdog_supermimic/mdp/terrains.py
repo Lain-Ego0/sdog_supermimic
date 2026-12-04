@@ -75,7 +75,7 @@ class TerrainMap:
     def __init__(self, cfg):
         self.cfg = cfg
         self.plane = cfg.mode == "flat"
-        if cfg.mode == "parkour":
+        if cfg.mode in ("parkour", "robocon"):
             from .parkour_terrains import parkour_generator
 
             self.generator, self.family_names = parkour_generator(cfg)
@@ -291,7 +291,7 @@ class TerrainSurface:
 
     @classmethod
     def from_model(cls, model, device="cpu", terrain_map=None):
-        if terrain_map.cfg.mode == "parkour":
+        if terrain_map.cfg.mode in ("parkour", "robocon"):
             from .parkour_terrains import ParkourSurface
 
             return ParkourSurface.from_model(model, device=device, terrain_map=terrain_map)

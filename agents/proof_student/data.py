@@ -51,13 +51,16 @@ def append_history(history: torch.Tensor, frame: torch.Tensor, done: torch.Tenso
 @torch.no_grad()
 def collect(checkpoint: str | Path, output: str | Path, *, num_envs: int = 32, steps: int = 500,
             device: str = "cuda:0", task_id: str = "SDog-SuperMimic-Parkour",
-            corrupt_prob: float | None = None, camera_pos=None, camera_pitch=None) -> Path:
+            corrupt_prob: float | None = None, camera_pos=None, camera_pitch=None,
+            min_level: int = 0, depth_interval: int = 1, heightmap_mask: str | None = None) -> Path:
     """采集教师动作、真实高程 latent 与相机深度历史。"""
     source = load_playback_source(task_id, checkpoint)
     cfg = source.cfg
     cfg.env.num_envs = num_envs
     cfg.student.enabled = True
-    cfg.terrain.curriculum = True
+    cfg.terrain.curriculum = False  # 采集覆盖全部难度行，避免课程把数据压在低等级。
+    cfg.terrain.max_init_level = min_level
+    cfg.terrain.heightmap_mask = heightmap_mask if heightmap_mask is not None else "none"
     cfg.noise.add_noise = True
     cfg.teacher.exteroceptive_dropout = 0.0
     if corrupt_prob is not None:
@@ -91,8 +94,9 @@ def collect(checkpoint: str | Path, output: str | Path, *, num_envs: int = 32, s
         state = result.next_state
         frame = task.observe(state)
         history = append_history(history, frame, done)
-        depth = preprocess_depth(camera.data.depth, cfg)
-        depth_history = torch.cat((depth_history[:, 1:], depth[:, None]), 1)
+        if (step + 1) % depth_interval == 0:
+            depth = preprocess_depth(camera.data.depth, cfg)
+            depth_history = torch.cat((depth_history[:, 1:], depth[:, None]), 1)
         depth_history[done] = 0.0
         if step % 50 == 0:
             print(f"[INFO] collect {step}/{steps} elapsed={time.perf_counter() - started:.1f}s", flush=True)
@@ -102,6 +106,7 @@ def collect(checkpoint: str | Path, output: str | Path, *, num_envs: int = 32, s
         "action": torch.cat(action), "height_latent": torch.cat(latent), "mask": torch.cat(mask),
         "task_id": task_id, "num_envs": num_envs, "steps": steps,
         "camera_pos": list(cfg.student.pos), "camera_pitch": cfg.student.pitch_down_deg,
+        "depth_interval": depth_interval, "min_level": min_level, "heightmap_mask": cfg.terrain.heightmap_mask,
     }
     target = Path(output)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -115,7 +120,8 @@ def collect(checkpoint: str | Path, output: str | Path, *, num_envs: int = 32, s
 def collect_dagger(teacher_checkpoint: str | Path, student_checkpoint: str | Path, output: str | Path, *,
                    num_envs: int = 32, steps: int = 500, device: str = "cuda:0",
                    task_id: str = "SDog-SuperMimic-Parkour",
-                   corrupt_prob: float | None = None, camera_pos=None, camera_pitch=None) -> Path:
+                   corrupt_prob: float | None = None, camera_pos=None, camera_pitch=None,
+                   min_level: int = 0, depth_interval: int = 1, heightmap_mask: str | None = None) -> Path:
     """用当前学生行动、教师在同一状态给标签，采集 DAgger 数据。"""
     from agents.proof_student.model import DepthStudent
 
@@ -123,7 +129,9 @@ def collect_dagger(teacher_checkpoint: str | Path, student_checkpoint: str | Pat
     cfg = source.cfg
     cfg.env.num_envs = num_envs
     cfg.student.enabled = True
-    cfg.terrain.curriculum = True
+    cfg.terrain.curriculum = False  # 采集覆盖全部难度行，避免课程把数据压在低等级。
+    cfg.terrain.max_init_level = min_level
+    cfg.terrain.heightmap_mask = heightmap_mask if heightmap_mask is not None else "none"
     cfg.noise.add_noise = True
     cfg.teacher.exteroceptive_dropout = 0.0
     if corrupt_prob is not None:
@@ -164,8 +172,9 @@ def collect_dagger(teacher_checkpoint: str | Path, student_checkpoint: str | Pat
         state = result.next_state
         frame = task.observe(state)
         history = append_history(history, frame, done)
-        depth = preprocess_depth(camera.data.depth, cfg)
-        depth_history = torch.cat((depth_history[:, 1:], depth[:, None]), 1)
+        if (step + 1) % depth_interval == 0:
+            depth = preprocess_depth(camera.data.depth, cfg)
+            depth_history = torch.cat((depth_history[:, 1:], depth[:, None]), 1)
         depth_history[done] = 0.0
         if step % 100 == 0:
             print(f"[INFO] dagger {step}/{steps}", flush=True)
@@ -175,7 +184,8 @@ def collect_dagger(teacher_checkpoint: str | Path, student_checkpoint: str | Pat
     torch.save({"history": torch.cat(history), "depth": torch.cat(depth), "action": torch.cat(action),
                 "height_latent": torch.cat(latent), "mask": torch.cat(mask), "task_id": task_id, "num_envs": num_envs,
                 "steps": steps, "camera_pos": list(cfg.student.pos),
-                "camera_pitch": cfg.student.pitch_down_deg}, target)
+                "camera_pitch": cfg.student.pitch_down_deg, "depth_interval": depth_interval,
+                "min_level": min_level, "heightmap_mask": cfg.terrain.heightmap_mask}, target)
     env.close()
     print(f"[INFO] saved {target}", flush=True)
     return target

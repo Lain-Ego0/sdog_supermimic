@@ -12,6 +12,7 @@ TASK_MODES = {
     "SDog-SuperMimic-Flat": "flat",
     "SDog-SuperMimic-Rough": "rough",
     "SDog-SuperMimic-Parkour": "parkour",
+    "SDog-SuperMimic-Robocon2027": "robocon",
 }
 
 
@@ -27,11 +28,15 @@ class SuperMimicTrainConfig:
     """覆盖任务及网络随机种子。"""
     parkour_scale: float | None = None
     terrain_asset: Path | None = None
-    """覆盖 Parkour 地形资产路径；用于对照旧资产或指定自定义资产。"""
+    """覆盖障碍课程地形资产路径；用于对照旧资产或指定自定义资产。"""
     max_init_level: int | None = None
-    """覆盖课程初始等级下限；仅 Parkour 生效，用于前沿微调。"""
+    """覆盖课程初始等级下限；仅障碍课程任务生效，用于前沿微调。"""
+    heightmap_mask: str | None = None
+    """高程掩码：camera 表示只保留学生相机视锥内的高程点，用于相机一致教师蒸馏。"""
+    command_mode: str | None = None
+    """障碍课程命令空间：course 只前进（默认），navigation 允许侧移与高偏航率。"""
     forward_speed_scale: float | None = None
-    """按比例缩放特殊地形前向速度命令区间；仅 Parkour 生效。"""
+    """按比例缩放逐族前向速度命令区间；仅障碍课程任务生效。"""
     no_feet_height: bool = False
     """消融：关闭世界模型四足净空输入。"""
     no_pit: bool = False

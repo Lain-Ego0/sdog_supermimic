@@ -10,7 +10,7 @@ from agents.supermimic.compilation import compile_kernel
 from agents.supermimic.interfaces import AlgorithmSpec, TaskState
 
 from .reference_rewards import reference_reward_terms
-from .parkour import EDGE_FAMILIES, PARKOUR_FAMILIES, SPECIAL_FAMILIES
+from .families import terrain_families
 from .commands import advance_commands, heading_command, sample_commands
 from .reference_kinematics import SdogKinematics
 from .reference_rotations import mat_to_quat, mv3, quat_to_mat
@@ -38,7 +38,8 @@ class SdogReferenceTaskModel:
     actor_symmetry = SDOG_ACTOR_SYMMETRY
 
     def __init__(self, cfg, default_joint_pos: Tensor, joint_limits: Tensor, surface, device="cpu"):
-        self.parkour = cfg.terrain.mode == "parkour"
+        self.obstacle_course = cfg.terrain.mode in ("parkour", "robocon")
+        self.families = terrain_families(cfg.terrain.mode)
         self.cfg = cfg
         self.device = torch.device(device)
         self.surface = surface
@@ -54,11 +55,14 @@ class SdogReferenceTaskModel:
         self.reward_scales = cfg.to_dict()["reward"]["scales"]
         self.dynamics = ResidualDynamics(self.dt, cfg.control.decimation)
         self.kinematics = SdogKinematics(device=self.device)
-        if self.parkour:
-            self.pit_family = torch.tensor(
-                [name in ("gap", "stepping_stones") for name in PARKOUR_FAMILIES], device=self.device)
-            self.special_family = torch.tensor([name in SPECIAL_FAMILIES for name in PARKOUR_FAMILIES], device=self.device)
-            self.edge_family = torch.tensor([name in EDGE_FAMILIES for name in PARKOUR_FAMILIES], device=self.device)
+        if self.obstacle_course:
+            families = self.families
+            self.pit_family = torch.tensor([name in families.pit for name in families.names], device=self.device)
+            self.special_family = torch.tensor(
+                [name in families.special for name in families.names], device=self.device)
+            self.edge_family = torch.tensor([name in families.edge for name in families.names], device=self.device)
+            self.terrace_family = torch.tensor(
+                [name in cfg.terrain.terrace_families for name in families.names], device=self.device)
             axis = self.default_joint_pos.new_tensor((-.01, .01))
             yz = torch.stack(torch.meshgrid(axis, axis, indexing="ij"), -1).reshape(4, 2)
             self.volume_offsets = torch.cat((torch.zeros_like(yz[:, :1]), yz), -1)
@@ -70,6 +74,19 @@ class SdogReferenceTaskModel:
         ys = torch.arange(round(size_y / resolution) + 1, device=self.device) * resolution - size_y / 2
         self.scan_points = torch.stack(torch.meshgrid(xs, ys, indexing="xy"), -1).reshape(-1, 2)
         self.scan_points[:, 0] += cfg.terrain.scan_forward_offset_m
+        if cfg.terrain.heightmap_mask == "camera":
+            # 用学生相机外参定义可见区域：水平半角由 fovy 与宽高比换算，垂直角需落在光轴±fovy/2。
+            import math as _math
+
+            half_y = _math.radians(cfg.student.fovy) / 2
+            half_x = _math.atan(_math.tan(half_y) * cfg.student.width / cfg.student.height)
+            pitch = _math.radians(cfg.student.pitch_down_deg)
+            ground_height = 0.2634 + cfg.student.pos[2]  # 名义站姿相机离地高度
+            ahead = self.scan_points[:, 0] - cfg.student.pos[0]
+            horizontal = self.scan_points[:, 1].abs() <= ahead.clamp_min(1e-6) * _math.tan(half_x)
+            elevation = torch.atan2(torch.full_like(ahead, ground_height), ahead.clamp_min(1e-6))
+            vertical = (elevation >= pitch - half_y) & (elevation <= pitch + half_y)
+            self.scan_visible = (horizontal & vertical)[None]
         foot_axis = torch.tensor((-.015, .015), device=self.device)
         self.foot_scan_points = torch.stack(torch.meshgrid(foot_axis, foot_axis, indexing="ij"), -1).reshape(-1, 2)
         self.heightmap_dim = self.scan_points.shape[0]
@@ -84,7 +101,8 @@ class SdogReferenceTaskModel:
             observation_dim=45, privileged_dim=cfg.env.num_critic_obs, context_dim=CONTEXT_DIM,
             memory_dim=MEMORY_DIM, command_dim=3, heightmap_dim=self.heightmap_dim,
             history_length=cfg.env.num_obs_history,
-            semantic_id=("sdog_proof_parkour_ae910b8_contact_events_residual_fk_v2" if self.parkour else
+            semantic_id=(f"sdog_proof_{cfg.terrain.mode}_ae910b8_contact_events_residual_fk_v2"
+                         if self.obstacle_course else
                          "sdog_proof_teacher_ae910b8_contact_events_residual_fk_v4"),
             model_id="supermimic_proof_teacher_v5")
 
@@ -237,7 +255,11 @@ class SdogReferenceTaskModel:
         points = torch.stack((yaw.cos()[:, None] * x - yaw.sin()[:, None] * y,
                               yaw.sin()[:, None] * x + yaw.cos()[:, None] * y), -1) + position[:, None, :2]
         # 裁剪来自官方HeightmapObsCfg，不用于清洗非有限值。
-        return (position[:, 2:3] - self.surface_height(points) - self.cfg.terrain.scan_height_offset_m).clamp(-10., 10.)
+        values = position[:, 2:3] - self.surface_height(points) - self.cfg.terrain.scan_height_offset_m
+        if self.cfg.terrain.heightmap_mask == "camera":
+            flat = state.physical[:, HEIGHT] - self.cfg.terrain.scan_height_offset_m
+            values = torch.where(self.scan_visible, values, flat)
+        return values.clamp(-10., 10.)
 
     @staticmethod
     def actor_mask(state: TaskState) -> Tensor:
@@ -302,7 +324,8 @@ class SdogReferenceTaskModel:
     # ---------- 回合记忆与接触计时 ----------
 
     def initialize_state(self, physical: Tensor, context: Tensor) -> TaskState:
-        command, timer, heading, standing, forward = sample_commands(self.cfg.commands, context, physical[:, 72])
+        command, timer, heading, standing, forward = sample_commands(
+            self.cfg.commands, self.families, context, physical[:, 72])
         memory = physical.new_zeros((physical.shape[0], MEMORY_DIM))
         memory[:, COMMAND_TIMER], memory[:, HEADING_TARGET] = timer, heading
         memory[:, STANDING], memory[:, FORWARD] = standing, forward
@@ -328,7 +351,8 @@ class SdogReferenceTaskModel:
 
     def advance(self, state: TaskState, action: Tensor, next_physical: Tensor, *, contact_times=None) -> TaskState:
         clock = state.memory[:, ELAPSED_TIME] + self.dt
-        command, timer, heading, standing, forward = advance_commands(self.cfg.commands, state, next_physical, self.dt)
+        command, timer, heading, standing, forward = advance_commands(
+            self.cfg.commands, self.families, state, next_physical, self.dt)
         if contact_times is None:
             contact = next_physical[:, CONTACT_FOUND]
             previous = state.memory[:, CONTACT]
@@ -418,9 +442,12 @@ class SdogReferenceTaskModel:
     def hard_termination(self, state: TaskState) -> Tensor:
         failure = ((state.physical[:, 3] > -math.cos(self.cfg.reward.fall_angle))
                    | (state.physical[:, BASE_CONTACT_FORCE].squeeze(-1) > self.cfg.reward.base_contact_threshold))
-        if self.parkour and self.cfg.terrain.use_pit_termination:
+        if self.obstacle_course and self.cfg.terrain.use_pit_termination:
             pit, margin = self._pit_status(state)
             failure = failure | (pit & (margin < 0))
+        if self.obstacle_course and self.cfg.terrain.use_terrace_termination:
+            terrace, _ = self._terrace_contact(state.physical, state.context)
+            failure = failure | terrace
         return failure
 
     def terminal_event_label(self, result) -> Tensor:
@@ -434,13 +461,37 @@ class SdogReferenceTaskModel:
                   + self.cfg.reward.gap_pit_depth_m)
         return pit, margin
 
+    def _terrace_contact(self, physical, context, *, soft=False):
+        """规则判据：障碍带内 ≥2 足触地即失败；soft 时返回可微失败概率。"""
+        feet = physical[:, FEET].reshape(-1, 4, 3)
+        pose = physical[:, POSE]
+        yaw = pose[:, 2:3]
+        centers = torch.stack((yaw.cos() * feet[..., 0] - yaw.sin() * feet[..., 1],
+                               yaw.sin() * feet[..., 0] + yaw.cos() * feet[..., 1]), -1) + pose[:, None, :2]
+        # 净空相对地块地面（出生点 z），不能用足下局部表面：站上 0.1 m 桩面时后者会误判为触地。
+        base_z = self.surface_height(pose[:, :2])[:, None] + physical[:, HEIGHT]
+        clearance = base_z + feet[..., 2] - context[:, CONTEXT_ORIGIN][:, None, 2]
+        local_x = centers[..., 0] - context[:, CONTEXT_ORIGIN][:, None, 0]
+        low, high = self.cfg.terrain.terrace_band
+        terrace = self.terrace_family[context[:, CONTEXT_TERRAIN_FAMILY].long()]
+        if soft:
+            on_ground = torch.sigmoid((self.cfg.terrain.terrace_clearance_m - clearance) / 0.01)
+            in_band = torch.sigmoid((local_x - low) / 0.02) * torch.sigmoid((high - local_x) / 0.02)
+            return terrace, torch.sigmoid(((on_ground * in_band).sum(-1) - 1.5) / 0.25) * terrace
+        in_band = (local_x >= low) & (local_x <= high)
+        on_ground = (clearance < self.cfg.terrain.terrace_clearance_m) & in_band
+        return terrace & (on_ground.sum(-1) >= 2), on_ground
+
     def imagined_failure(self, predicted: TaskState, event_probability: Tensor) -> Tensor:
         """倾角与独立接触头概率并集；沟壑和梅花桩另并入掉坑失败。"""
         tilt = torch.acos((-predicted.physical[:, 3]).clamp(-1 + 1e-4, 1 - 1e-4))
         orientation = torch.sigmoid((tilt - self.cfg.reward.fall_angle) / math.radians(self.cfg.reward.fall_softness_deg))
         failure = 1 - (1 - orientation) * (1 - event_probability)
-        if self.parkour and self.cfg.terrain.use_pit_termination:
+        if self.obstacle_course and self.cfg.terrain.use_pit_termination:
             pit, margin = self._pit_status(predicted)
             pit_probability = torch.where(pit, torch.sigmoid(-margin / self.cfg.reward.gap_pit_softness_m), 0.)
             failure = torch.where(pit, 1 - (1 - failure) * (1 - pit_probability), failure)
+        if self.obstacle_course and self.cfg.terrain.use_terrace_termination:
+            _, soft = self._terrace_contact(predicted.physical, predicted.context, soft=True)
+            failure = 1 - (1 - failure) * (1 - soft)
         return failure

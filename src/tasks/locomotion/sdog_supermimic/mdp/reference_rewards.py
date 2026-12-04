@@ -46,7 +46,7 @@ def reference_reward_terms(task, state, action, next_state, failure):
     smoothness_active = torch.round(next_state.memory[:, ELAPSED_TIME] / task.dt) >= 3
     failure = failure.float()
     tracked_velocity = body_velocity[:, :2]
-    if task.parkour:
+    if task.obstacle_course:
         family_ids = state.context[:, CONTEXT_TERRAIN_FAMILY].long()
         special = task.special_family[family_ids]
         tracked_x = torch.where(special, torch.minimum(body_velocity[:, 0], state.command[:, 0] + .1), body_velocity[:, 0])
@@ -88,7 +88,7 @@ def reference_reward_terms(task, state, action, next_state, failure):
         "is_alive": 1 - failure,
         "termination_penalty": failure,
     }
-    if task.parkour:
+    if task.obstacle_course:
         terms["stand_still"] = joint_offset.norm(dim=-1) * ~moving
         # 二阶段只启用上游 23 项，普通地形的三个附加项仍在其原配方中维护。
         for name in ("body_orientation_l2", "stand_still_joint_vel_l2", "foot_slip"):

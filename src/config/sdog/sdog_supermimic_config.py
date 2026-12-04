@@ -223,6 +223,10 @@ class SdogCfg(BaseConfig):
         curriculum = True
         warmup_iterations = 0  # Parkour 前若干轮只使用非特殊地形。
         use_pit_termination = True  # gap/stepping stones 掉坑终止与想象失败。
+        use_terrace_termination = False  # 规则"≥1/2 足触地即失败"的障碍带触地终止。
+        terrace_families = ()  # 启用触地终止的地形族。
+        terrace_band = (0.0, 0.0)  # 通行带相对出生点的 x 区间（米）。
+        terrace_clearance_m = 0.03  # 足端相对地面高于该值才算离开地面。
         field_resolution_m = 0.02
         field_half_m = 6.5
         field_cache_dir = "logs/heightfields"
@@ -230,6 +234,7 @@ class SdogCfg(BaseConfig):
         scan_resolution_m = 0.1
         scan_forward_offset_m = 0.6
         scan_height_offset_m = 0.25
+        heightmap_mask = "none"  # "camera" 时把前视相机视锥外的高程点替换为平地先验。
 
     class domain_randomization:
         """按指定S-Dog参考的MjLab基类随机化，不加入外力push。"""
@@ -255,7 +260,8 @@ class SdogCfg(BaseConfig):
         """保留当前HIM采样与heading反馈，教师奖励评价body平移和body yaw。"""
 
         reference_steps_per_iteration = 1
-        parkour = False
+        parkour = False  # 障碍课程命令模式（Parkour 与 ROBOCON2027 共用）。
+        family_forward_speed = ()  # 逐族前向速度 ((族名, (下限, 上限)), ...)。
         initial_ranges = ((-1.0, 1.0), (-1.0, 1.0), (-2.0, 2.0))
         forward_ranges = ((0.7, 1.1), (0.0, 0.0), (-0.3, 0.3))
         forward_heading_range = (-0.4, 0.4)

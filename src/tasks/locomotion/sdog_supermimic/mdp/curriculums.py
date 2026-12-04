@@ -5,17 +5,17 @@ import torch
 import numpy as np
 from mjlab.terrains.terrain_entity import _proportional_counts
 
-from .parkour import FORWARD_FAMILIES
-
 
 class CommandCurriculum:
     """只提供固定范围与进度计数，不进行速度课程。"""
 
-    def __init__(self, cfg, families, device="cpu"):
+    def __init__(self, cfg, families, forward_names, device="cpu"):
         self.cfg = cfg
         self.device = torch.device(device)
+        speeds = dict(self.cfg.family_forward_speed)
         self.range_table = torch.tensor(
-            [self.cfg.forward_ranges if self.cfg.parkour and name in FORWARD_FAMILIES else self.cfg.initial_ranges
+            [((speeds[name], *self.cfg.forward_ranges[1:]) if name in speeds else
+              self.cfg.forward_ranges if name in forward_names else self.cfg.initial_ranges)
              for name in families], dtype=torch.float32, device=self.device).flatten(1)
         self.control_steps = 0
 
@@ -55,7 +55,8 @@ class TerrainCurriculum:
             # 前沿微调：所有环境从指定等级以上开始，避免先爬课程。
             self.levels = torch.randint(int(max_init_level), terrain_map.rows, (num_envs,), device=device)
         elif not self.enabled and not terrain_map.plane:
-            self.levels = torch.randint(terrain_map.rows, (num_envs,), device=device)
+            # 关闭课程时默认全等级均匀采样；指定 max_init_level 时只从该等级以上采样。
+            self.levels = torch.randint(int(max_init_level), terrain_map.rows, (num_envs,), device=device)
 
     @property
     def max_level(self):

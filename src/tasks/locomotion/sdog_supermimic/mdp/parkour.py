@@ -1,17 +1,8 @@
 # Copyright (c) 2026-2027 zh
-"""内容：声明 PROOF 二阶段地形族及乘法关节重置，族号随状态进入回放。"""
+"""内容：提供障碍课程地形的乘法关节重置。"""
 
 import torch
 from mjlab.envs.mdp.events import resolve_env_ids
-
-
-PARKOUR_FAMILIES = (
-    "stairs_30", "stairs_30_inv", "stairs_30_straight", "stairs_30_inv_straight",
-    "hurdle", "gap", "climb", "stairs_inv_high_straight", "stepping_stones",
-)
-SPECIAL_FAMILIES = ("gap", "climb", "hurdle", "stairs_inv_high_straight", "stepping_stones")
-FORWARD_FAMILIES = (*SPECIAL_FAMILIES, "stairs_30_straight", "stairs_30_inv_straight")
-EDGE_FAMILIES = ("gap", "climb", "stairs_inv_high_straight")
 
 
 def reset_parkour_joints(env, env_ids, scale_range, asset_cfg):

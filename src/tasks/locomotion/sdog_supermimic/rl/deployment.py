@@ -2,7 +2,7 @@
 """内容：从任务快照派生PROOF三输入教师的部署坐标、观测与控制语义。"""
 
 from ..mdp.state_spec import JOINT_NAMES
-from ..mdp.parkour import SPECIAL_FAMILIES
+from ..mdp.families import PROOF_PARKOUR
 
 
 def deployment_metadata(cfg, *, algorithm) -> dict:
@@ -46,5 +46,5 @@ def deployment_metadata(cfg, *, algorithm) -> dict:
     }
     if cfg.terrain.mode == "parkour":
         del metadata["exteroceptive_mask"]["flat_family_mask"]
-        metadata["exteroceptive_mask"]["always_visible_families"] = list(SPECIAL_FAMILIES)
+        metadata["exteroceptive_mask"]["always_visible_families"] = list(PROOF_PARKOUR.special)
     return metadata

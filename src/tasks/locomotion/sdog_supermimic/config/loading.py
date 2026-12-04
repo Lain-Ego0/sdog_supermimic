@@ -48,9 +48,13 @@ def configuration_for_settings(settings: dict):
     """先选择任务阶段的默认配方，再应用外部配置。"""
     from src.config.sdog.sdog_supermimic_config import SdogCfg
     from src.config.sdog.sdog_parkour_config import parkour_config
+    from src.config.sdog.sdog_robocon2027_config import robocon2027_config
 
-    if "terrain" in settings and "mode" in settings["terrain"] and settings["terrain"]["mode"] == "parkour":
+    mode = settings["terrain"]["mode"] if "terrain" in settings and "mode" in settings["terrain"] else None
+    if mode == "parkour":
         return parkour_config(SdogCfg())
+    if mode == "robocon":
+        return robocon2027_config(SdogCfg())
     return SdogCfg()
 
 

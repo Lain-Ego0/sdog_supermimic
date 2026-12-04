@@ -18,6 +18,7 @@ from mjlab.utils.torch import configure_torch_backends
 from agents.supermimic.config import ExecutionConfig, RUNNER_RUNTIME_FIELDS
 from src.config.sdog.sdog_supermimic_config import SdogCfg
 from src.config.sdog.sdog_parkour_config import parkour_config, parkour_scale_config
+from src.config.sdog.sdog_robocon2027_config import robocon2027_config
 from src.runtime import configure_cuda_libdevice
 
 from ..config.loading import load_task_config
@@ -34,28 +35,49 @@ def _resolve_task_config(task_id: str, args: SuperMimicTrainConfig):
         source = resume.parent / "task_config.json"
     cfg = load_task_config(source)[0] if source is not None else SdogCfg()
     mode = TASK_MODES[task_id]
+    obstacle_course = mode in ("parkour", "robocon")
     if mode == "parkour" and cfg.terrain.mode != "parkour":
         cfg = parkour_config(cfg)
+    if mode == "robocon" and cfg.terrain.mode != "robocon":
+        cfg = robocon2027_config(cfg)
     if args.parkour_scale is not None:
         if mode != "parkour":
             raise ValueError("--parkour-scale is only valid for Parkour tasks")
         cfg = parkour_scale_config(cfg, args.parkour_scale)
     if args.terrain_asset is not None:
-        if mode != "parkour":
-            raise ValueError("--terrain-asset is only valid for Parkour tasks")
+        if not obstacle_course:
+            raise ValueError("--terrain-asset is only valid for obstacle-course tasks")
         cfg.terrain.asset_path = str(Path(args.terrain_asset).expanduser().resolve())
     if args.max_init_level is not None:
-        if mode != "parkour":
-            raise ValueError("--max-init-level is only valid for Parkour tasks")
+        if not obstacle_course:
+            raise ValueError("--max-init-level is only valid for obstacle-course tasks")
         cfg.terrain.max_init_level = args.max_init_level
     if args.forward_speed_scale is not None:
-        if mode != "parkour":
-            raise ValueError("--forward-speed-scale is only valid for Parkour tasks")
+        if not obstacle_course:
+            raise ValueError("--forward-speed-scale is only valid for obstacle-course tasks")
         if args.forward_speed_scale <= 0.0:
             raise ValueError(f"--forward-speed-scale must be positive, got {args.forward_speed_scale}")
+        scale = args.forward_speed_scale
         low, high = cfg.commands.forward_ranges[0]
-        cfg.commands.forward_ranges = ((low * args.forward_speed_scale, high * args.forward_speed_scale),
-                                       *cfg.commands.forward_ranges[1:])
+        cfg.commands.forward_ranges = ((low * scale, high * scale), *cfg.commands.forward_ranges[1:])
+        cfg.commands.family_forward_speed = tuple(
+            (name, (lo * scale, hi * scale)) for name, (lo, hi) in cfg.commands.family_forward_speed)
+    if args.heightmap_mask is not None:
+        if not obstacle_course:
+            raise ValueError("--heightmap-mask is only valid for obstacle-course tasks")
+        cfg.terrain.heightmap_mask = args.heightmap_mask
+    if args.command_mode is not None:
+        if not obstacle_course:
+            raise ValueError("--command-mode is only valid for obstacle-course tasks")
+        if args.command_mode == "navigation":
+            cfg.commands.forward_ranges = ((0.30, 0.80), (-0.5, 0.5), (-1.5, 1.5))
+            cfg.commands.forward_heading_range = (-3.14, 3.14)
+            cfg.commands.heading_control_stiffness = 1.0
+            cfg.commands.rel_forward_envs = 0.2
+            cfg.commands.family_forward_speed = tuple(
+                (name, (0.30, 0.80)) for name, _ in cfg.commands.family_forward_speed)
+        elif args.command_mode != "course":
+            raise ValueError(f"Unknown command mode: {args.command_mode}")
     cfg.terrain.mode = mode
     cfg.env.use_feet_height = not args.no_feet_height
     cfg.terrain.use_pit_termination = not args.no_pit
@@ -94,8 +116,8 @@ def launch_training(task_id: str, args: SuperMimicTrainConfig) -> Path:
     if torch.device(device).type == "cuda":
         configure_cuda_libdevice()
     log_root = (Path(args.log_root).expanduser() / args.experiment_name).resolve()
-    if cfg.terrain.mode == "parkour":
-        log_root = log_root / "parkour"
+    if cfg.terrain.mode in ("parkour", "robocon"):
+        log_root = log_root / cfg.terrain.mode
     name = datetime.now().strftime("%Y-%m-%d_%H-%M-%S_%f")
     if args.run_name:
         name += f"_{args.run_name}"
