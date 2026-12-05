@@ -1,12 +1,12 @@
 # Copyright (c) 2026-2027 zh
 """
 内容：
-    录制 ROBOCON2027 各障碍的演示视频：固定地形族与规则等级（默认 L9），
+    录制 ROBOCON2027 各障碍的演示视频：固定地形族与规则等级（规则尺寸单行，默认 L0），
     逐族挑选最佳片段并拼接为单个 mp4，画面叠加障碍名、等级、行进距离与通过/失败。
 
 用法：
-    python scripts/record_robocon2027.py --checkpoint <teacher>/model_5000.pt \
-        --output logs/videos/robocon2027_obstacles.mp4 --level 9
+    python scripts/record_robocon2027.py --checkpoint <teacher>/model_20000.pt \
+        --output logs/videos/robocon2027_obstacles.mp4 --level 0
     python scripts/record_robocon2027.py --checkpoint <frame_skill>/model_4000.pt \
         --families frame --output logs/videos/robocon2027_frame.mp4
 """
@@ -69,7 +69,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Record a fixed-family ROBOCON2027 demo video.")
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--level", type=int, default=9)
+    parser.add_argument("--level", type=int, default=0)
     parser.add_argument("--families", nargs="+", default=None)
     parser.add_argument("--steps", type=int, default=700)
     parser.add_argument("--attempts", type=int, default=3)

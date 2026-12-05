@@ -6,6 +6,7 @@
 用法：
     .venv/bin/python tools/build_robocon2027_terrain.py
     .venv/bin/python tools/build_robocon2027_terrain.py --rows 6 --output logs/terrain/rc6.npz
+    .venv/bin/python tools/build_robocon2027_terrain.py --families flat frame --spawn-x 2.92 --output logs/terrain/robocon2027_frame_short.npz
 """
 
 from __future__ import annotations
@@ -25,8 +26,13 @@ from src.config.sdog.robocon2027_obstacles import (  # noqa: E402
 DEFAULT_OUTPUT = "src/assets/terrains/robocon2027.npz"
 
 
-def pack(rows: int = 10, border_width: float = 20.0, families=FAMILIES) -> dict:
-    """按 行=难度、列=地形族 打包资产，键布局与 PROOF 预打包地形一致。"""
+def pack(rows: int = 10, border_width: float = 20.0, families=FAMILIES, spawn_x: float = SPAWN[0],
+         mirror_cols=()) -> dict:
+    """按 行=难度、列=地形族 打包资产，键布局与 PROOF 预打包地形一致。
+
+    spawn_x 为地块局部出生前向坐标；单族技能资产可用它复现完整地图上的助跑距离。
+    mirror_cols 内的列按障碍跨度中心镜像，用于双向技能资产。
+    """
     verify_rules()
     columns = len(families)
     data = {
@@ -48,7 +54,7 @@ def pack(rows: int = 10, border_width: float = 20.0, families=FAMILIES) -> dict:
     for row in range(rows):
         difficulty = row / max(rows - 1, 1)
         for col, family in enumerate(families):
-            patch = build_obstacle(family, difficulty)
+            patch = build_obstacle(family, difficulty, mirror=col in mirror_cols)
             key = f"r{row}c{col}"
             boxes = np.asarray(patch.boxes, dtype=np.float64).reshape(-1, 6)
             boxes = np.column_stack((boxes, np.full(len(boxes), -1.0)))
@@ -56,7 +62,7 @@ def pack(rows: int = 10, border_width: float = 20.0, families=FAMILIES) -> dict:
             data[key + "s"] = np.empty((0, 7), dtype=np.float64)
             data[key + "t"] = np.asarray(patch.prisms, dtype=np.float64).reshape(-1, 3, 3)
             data[key + "b"] = np.asarray(patch.prism_bottoms, dtype=np.float64)
-            origins[row, col] = SPAWN
+            origins[row, col] = (spawn_x, SPAWN[1], SPAWN[2])
             difficulties[row, col] = difficulty
     data.update(origins=origins, difficulties=difficulties)
     return data
@@ -67,12 +73,19 @@ def main() -> None:
     parser.add_argument("--rows", type=int, default=10)
     parser.add_argument("--families", nargs="+", default=None,
                         help="只打包指定地形族（用于单族技能课程）；默认全部 8 族。")
+    parser.add_argument("--mirror-x", type=int, nargs="+", default=None,
+                        help="按障碍跨度中心镜像的列号（0 起），用于双向技能资产。")
+    parser.add_argument("--spawn-x", type=float, default=SPAWN[0],
+                        help="地块局部出生前向坐标；单族技能资产用它对齐完整地图的助跑距离。")
     parser.add_argument("--output", type=Path, default=Path(DEFAULT_OUTPUT))
     args = parser.parse_args()
     if args.rows < 2:
         raise ValueError(f"--rows must be at least 2, got {args.rows}")
     families = FAMILIES if args.families is None else tuple(args.families)
-    data = pack(args.rows, families=families)
+    mirror_cols = tuple(args.mirror_x) if args.mirror_x is not None else ()
+    if any(col < 0 or col >= len(families) for col in mirror_cols):
+        raise ValueError(f"--mirror-x columns {mirror_cols} out of range for {len(families)} families")
+    data = pack(args.rows, families=families, spawn_x=args.spawn_x, mirror_cols=mirror_cols)
     output = args.output if args.output.is_absolute() else Path(__file__).resolve().parents[1] / args.output
     output.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(output, **data)

@@ -48,10 +48,18 @@ def _resolve_task_config(task_id: str, args: SuperMimicTrainConfig):
         if not obstacle_course:
             raise ValueError("--terrain-asset is only valid for obstacle-course tasks")
         cfg.terrain.asset_path = str(Path(args.terrain_asset).expanduser().resolve())
+    if args.terrain_meta is not None:
+        if not obstacle_course or not cfg.terrain.arrive_exit:
+            raise ValueError("--terrain-meta is only valid for course tasks with arrive-exit criteria")
+        cfg.terrain.course_meta_path = str(Path(args.terrain_meta).expanduser().resolve())
     if args.max_init_level is not None:
         if not obstacle_course:
             raise ValueError("--max-init-level is only valid for obstacle-course tasks")
         cfg.terrain.max_init_level = args.max_init_level
+    if args.curriculum:
+        if not obstacle_course:
+            raise ValueError("--curriculum is only valid for obstacle-course tasks")
+        cfg.terrain.curriculum = True
     if args.forward_speed_scale is not None:
         if not obstacle_course:
             raise ValueError("--forward-speed-scale is only valid for obstacle-course tasks")
@@ -62,6 +70,8 @@ def _resolve_task_config(task_id: str, args: SuperMimicTrainConfig):
         cfg.commands.forward_ranges = ((low * scale, high * scale), *cfg.commands.forward_ranges[1:])
         cfg.commands.family_forward_speed = tuple(
             (name, (lo * scale, hi * scale)) for name, (lo, hi) in cfg.commands.family_forward_speed)
+    if args.base_height_weight is not None:
+        cfg.reward.scales.base_height_l2 = args.base_height_weight
     if args.heightmap_mask is not None:
         if not obstacle_course:
             raise ValueError("--heightmap-mask is only valid for obstacle-course tasks")
@@ -99,7 +109,7 @@ def _resolve_task_config(task_id: str, args: SuperMimicTrainConfig):
 def _run_origin(task_id: str, args: SuperMimicTrainConfig, device: str, resume: Path | None, source: Path | None) -> dict:
     """记录运行入口参数和源路径，任务配置统一保存于 task_config.json。"""
     arguments = asdict(args)
-    for name in ("resume", "task_config", "terrain_asset"):
+    for name in ("resume", "task_config", "terrain_asset", "terrain_meta"):
         value = arguments[name]
         arguments[name] = str(value) if value is not None else None
     return {"task_id": task_id, "started_at": datetime.now().astimezone().isoformat(),

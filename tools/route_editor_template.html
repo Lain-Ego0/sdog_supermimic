@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>ROBOCON2027 轨迹绘制</title>
+<style>
+  body { margin: 0; background: #14181f; color: #e6e9ef; font: 14px/1.5 "Noto Sans CJK SC", sans-serif; }
+  #bar { display: flex; gap: 12px; align-items: center; padding: 10px 14px; background: #1d232c; flex-wrap: wrap; }
+  button { background: #2b3542; color: #e6e9ef; border: 1px solid #3d4a5a; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  button:hover { background: #37455a; }
+  #canvasWrap { padding: 10px; }
+  canvas { background: #0f1319; border: 1px solid #2b3542; border-radius: 8px; cursor: crosshair; }
+  #out { width: 100%; height: 130px; background: #0b0f14; color: #9fd3ff; border: 1px solid #2b3542; border-radius: 6px; }
+  .hint { color: #93a1b3; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <strong>ROBOCON2027 轨迹绘制</strong>
+  <span class="hint">左键添加航点 · 拖动移动 · 右键删除 · 输入角度后点“设起点”</span>
+  <label>起点朝向(度) <input id="yaw" type="number" value="0" step="5" style="width:70px"></label>
+  <button id="setStart">设起点（用第一个点）</button>
+  <button id="undo">撤销</button>
+  <button id="clear">清空</button>
+  <button id="export">导出 JSON</button>
+  <span id="stat" class="hint"></span>
+</div>
+<div id="canvasWrap"><canvas id="cv" width="1420" height="620"></canvas></div>
+<div style="padding:0 14px 14px"><textarea id="out" spellcheck="false"></textarea></div>
+<script>
+const GEO = __GEOMETRY__;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const SCALE = 90, CX = cv.width / 2, CY = cv.height / 2;
+const toPx = (x, y) => [CX + x * SCALE, CY - y * SCALE];
+const toWorld = (px, py) => [ (px - CX) / SCALE, (CY - py) / SCALE ];
+let points = [], start = {x: 0, y: 0, yaw: 0}, drag = -1, hover = -1;
+
+function colorFor(h) { const t = Math.min(h / 0.4, 1); return `hsl(${210 - 160 * t}, 55%, ${38 + 22 * t}%)`; }
+function draw() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = "#222a34"; ctx.lineWidth = 1;
+  for (let x = -7; x <= 7; x++) { const [px] = toPx(x, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, cv.height); ctx.stroke(); }
+  for (let y = -3; y <= 3; y++) { const [, py] = toPx(0, y); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(cv.width, py); ctx.stroke(); }
+  for (const [x0, y0, x1, y1, h] of GEO.boxes) {
+    const [ax, ay] = toPx(x0, y0), [bx, by] = toPx(x1, y1);
+    ctx.fillStyle = colorFor(h); ctx.fillRect(ax, by, bx - ax, ay - by);
+  }
+  for (const [p0, p1, p2, h] of GEO.triangles) {
+    const a = toPx(p0[0], p0[1]), b = toPx(p1[0], p1[1]), c = toPx(p2[0], p2[1]);
+    ctx.fillStyle = colorFor(h); ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.lineTo(...c); ctx.closePath(); ctx.fill();
+  }
+  ctx.font = "14px 'Noto Sans CJK SC', sans-serif"; ctx.fillStyle = "#0b0f14"; ctx.textAlign = "center";
+  for (const [text, x, y] of GEO.labels) { const [px, py] = toPx(x, y); ctx.fillStyle = "rgba(255,255,255,.82)"; ctx.fillRect(px - 34, py - 11, 68, 22); ctx.fillStyle = "#111"; ctx.fillText(text, px, py + 5); }
+  // 起点
+  const [sx, sy] = toPx(start.x, start.y);
+  ctx.strokeStyle = "#ff4d4d"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sx, sy);
+  ctx.lineTo(sx + Math.cos(start.yaw) * 46, sy - Math.sin(start.yaw) * 46); ctx.stroke();
+  ctx.fillStyle = "#ff4d4d"; ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill();
+  // 航点
+  ctx.strokeStyle = "#5ad1ff"; ctx.lineWidth = 2; ctx.beginPath();
+  points.forEach(([x, y], i) => { const [px, py] = toPx(x, y); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+  ctx.stroke();
+  points.forEach(([x, y], i) => {
+    const [px, py] = toPx(x, y); ctx.fillStyle = i === hover ? "#ffd166" : "#5ad1ff";
+    ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#0b0f14"; ctx.font = "11px sans-serif"; ctx.fillText(String(i), px + 10, py - 8);
+  });
+  document.getElementById("stat").textContent = `${points.length} 个航点`;
+}
+function nearest(px, py) {
+  let best = -1, bestD = 14;
+  points.forEach(([x, y], i) => { const [ax, ay] = toPx(x, y); const d = Math.hypot(ax - px, ay - py); if (d < bestD) { bestD = d; best = i; } });
+  return best;
+}
+cv.addEventListener("mousedown", e => {
+  const px = e.offsetX, py = e.offsetY;
+  if (e.button === 2) { const i = nearest(px, py); if (i >= 0) points.splice(i, 1); draw(); return; }
+  const i = nearest(px, py);
+  if (i >= 0) { drag = i; }
+  else { points.push(toWorld(px, py).map(v => Math.round(v * 100) / 100)); drag = points.length - 1; }
+  draw();
+});
+cv.addEventListener("mousemove", e => {
+  const px = e.offsetX, py = e.offsetY;
+  hover = nearest(px, py);
+  if (drag >= 0) { points[drag] = toWorld(px, py).map(v => Math.round(v * 100) / 100); }
+  draw();
+});
+window.addEventListener("mouseup", () => { drag = -1; });
+cv.addEventListener("contextmenu", e => e.preventDefault());
+document.getElementById("clear").onclick = () => { points = []; draw(); };
+document.getElementById("undo").onclick = () => { points.pop(); draw(); };
+document.getElementById("setStart").onclick = () => {
+  if (!points.length) return alert("先添加至少一个航点");
+  start = {x: points[0][0], y: points[0][1], yaw: (+document.getElementById("yaw").value) * Math.PI / 180};
+  draw();
+};
+document.getElementById("export").onclick = () => {
+  const payload = {name: "my_route", start: [start.x, start.y], yaw: start.yaw, polyline: points};
+  const text = JSON.stringify(payload, null, 2);
+  document.getElementById("out").value = text;
+  const blob = new Blob([text], {type: "application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "my_route.json"; a.click();
+};
+draw();
+</script>
+</body>
+</html>

@@ -7,7 +7,8 @@ import torch
 
 from .reference_state import (
     ANGULAR_BODY, CALF_CONTACT_EVENT, COMPUTED_TORQUE, CONTACT_FOUND, FOOT_HISTORY_CONTACT,
-    FOOT_VELOCITY_XY, GRAVITY, JOINT_ACCELERATION, JOINT_OFFSET, JOINT_TORQUE, JOINT_VELOCITY, STUMBLE_EVENT,
+    FOOT_VELOCITY_XY, GRAVITY, HEIGHT, JOINT_ACCELERATION, JOINT_OFFSET, JOINT_TORQUE, JOINT_VELOCITY,
+    STUMBLE_EVENT,
 )
 from .state_spec import (
     CONTEXT_TERRAIN_FAMILY, ELAPSED_TIME, FIRST_CONTACT, LAST_AIR_TIME, LAST_CONTACT_TIME, PREVIOUS_ACTION, PREVIOUS_PREVIOUS_ACTION,
@@ -85,6 +86,9 @@ def reference_reward_terms(task, state, action, next_state, failure):
                                    + last_contact_time.clamp(max=cfg.contact_time_variance_clip).var(dim=-1)) * moving,
         "feet_stumble": physical[:, STUMBLE_EVENT].squeeze(-1),
         "feet_slide": (foot_speed * physical[:, FOOT_HISTORY_CONTACT]).sum(-1),
+        "base_height_l2": (physical[:, HEIGHT].squeeze(-1) - cfg.base_height_target_m).square(),
+        "course_success": (task.course_success(next_state).float() * (1 - failure) if task.arrive_exit
+                           else torch.zeros_like(failure)),
         "is_alive": 1 - failure,
         "termination_penalty": failure,
     }

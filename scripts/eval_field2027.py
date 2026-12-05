@@ -49,6 +49,8 @@ class Segment:
     axis: int = 0
     direction: int = 1
     band: tuple[float, float] = (0.0, 0.0)
+    cross: float | None = None  # 出口平面（沿通行轴的世界坐标）；None 时用 band 远端。
+    lateral_band: tuple[float, float] | None = None  # 横向判据的沿轴区间；None 时用 band。
     center: float = 0.0
     half: float = 0.5
     ground_check: bool = True
@@ -57,6 +59,10 @@ class Segment:
     blocks: tuple[tuple[float, float], ...] = ()
     block_size: float = 0.2
     block_top: float = 0.1
+    beams: tuple[float, ...] = ()  # 限高框架梁的世界 x，进入判定带时必须从梁下通过。
+    clearance: float = 0.29
+    steps: tuple[tuple[float, float, float, float, float], ...] = ()  # 沟壑逐级台阶 (x0,x1,y0,y1,top)。
+    pit_rects: tuple[tuple[float, float, float, float], ...] = ()  # 砖木坑内部允许触地的两块区域。
     speed_cap: float = 0.25
     wz_cap: float = 0.3
     waypoints: tuple[tuple[float, float], ...] = field(default_factory=tuple)
@@ -64,25 +70,49 @@ class Segment:
     discs: tuple[tuple[float, float], ...] = field(default_factory=tuple)
 
 
+_STEPPING_BLOCKS = ((3.825, 2.2), (4.425, 2.2), (5.025, 2.2), (4.125, 1.8), (4.725, 1.8), (5.325, 1.8))
+
 SEGMENTS = (
     # 高墙：表 2 只要求跃过或攀爬通过，允许跳越不接触墙顶。
-    # 高墙前是 0.1 m 高、0.4 m 宽的 platform_04，从平台中部起跑到墙约 2.36 m。
-    Segment("wall", (-1.20, 2.0), 0.0, ((6.0, 0.8, 0.0, 0.0),), band=(1.16, 1.24), center=2.0, half=0.45,
-            ground_check=False, spawn_z=0.10),
+    # 高墙：表 2 只要求跃过或攀爬通过，允许跳越不接触墙顶。出生在单木桥桥面东段，
+    # 下桥后沿平地助跑至墙约 2.36 m。
+    Segment("wall", (-1.20, 2.0), 0.0, ((6.0, 0.8, 0.0, 0.0),), band=(1.16, 1.24), cross=1.76,
+            lateral_band=(0.16, 1.76), center=2.0, half=0.45, ground_check=False, spawn_z=0.10),
+    # 单木桥即地图 platform_04：3000×400×100，西端 x=-3.5、东端 x=-0.5、桥面 y∈[1.8,2.2]。
+    # 按路线走向从东端进、-x 穿过；桥面仅 0.4 m 宽，越过桥侧缘即判失败。
+    Segment("plank", (0.55, 2.00), math.pi, ((14.0, 0.40, 0.0, 0.0),), band=(-3.50, -0.50), cross=-3.90,
+            lateral_band=(-3.90, 0.50), center=2.0, half=0.20, direction=-1),
     # 地图框架西侧紧邻轮胎阵（助跑仅 1.26 m），东侧有 2.6 m 净空；评估用东侧进、-x 方向通过。
-    Segment("frame", (2.60, -2.02), math.pi, ((7.0, 0.35, 0.0, 0.0),), band=(0.54, 1.46), center=-2.02,
-            half=0.45, ground_check=False, direction=-1),
-    Segment("tires", (-3.60, -2.0), 0.0, ((7.0, 0.50, 0.0, 0.0),), band=(-3.10, -0.90), center=-2.0,
-            half=0.55, rect=(-3.10, -2.55, -0.90, -1.45)),
-    Segment("stepping", (2.50, 2.0), 0.0, ((9.0, 0.45, 0.0, 0.0),), band=(2.90, 6.30), center=2.0, half=0.45,
-            blocks=((3.825, 2.2), (4.425, 2.2), (5.025, 2.2), (4.125, 1.8), (4.725, 1.8), (5.325, 1.8))),
+    Segment("frame", (2.60, -2.02), math.pi, ((7.0, 0.35, 0.0, 0.0),), band=(0.54, 1.46), cross=0.18,
+            lateral_band=(0.16, 2.46), center=-2.02, half=0.45, ground_check=False, direction=-1,
+            beams=(0.58, 1.00, 1.42), clearance=0.29),
+    # 路线实际方向：从西侧进入（西侧紧邻轮胎阵，仅 1.06 m 助跑），+x 穿过两道梁。
+    Segment("frame_w", (-0.60, -2.02), 0.0, ((7.0, 0.35, 0.0, 0.0),), band=(0.54, 1.46), cross=1.84,
+            lateral_band=(-0.44, 1.86), center=-2.02, half=0.45, ground_check=False,
+            beams=(0.58, 1.00, 1.42), clearance=0.29),
+    Segment("tires", (-3.60, -2.0), 0.0, ((7.0, 0.50, 0.0, 0.0),), band=(-3.10, -0.90), cross=-0.40,
+            lateral_band=(-4.10, -0.90), center=-2.0, half=0.55, rect=(-3.10, -2.55, -0.90, -1.45)),
+    # 梅花桩：6 块 0.2 m 方块两排交错，y=1.8 排领先西端、y=2.2 排领先东端，两排间隙 0.2 m。
+    # 两个方向各一段：规则上从一侧平台进、另一侧出，路线返程是 -x 方向。
+    Segment("stepping", (2.50, 2.0), 0.0, ((9.0, 0.45, 0.0, 0.0),), band=(2.90, 6.30), cross=6.725,
+            lateral_band=(1.825, 6.725), center=2.0, half=0.45, blocks=_STEPPING_BLOCKS),
+    Segment("stepping_w", (6.65, 2.0), math.pi, ((9.0, 0.45, 0.0, 0.0),), band=(2.90, 6.30), cross=2.425,
+            lateral_band=(2.425, 7.325), center=2.0, half=0.45, blocks=_STEPPING_BLOCKS, direction=-1),
     Segment("gully", (-3.60, -2.0), math.pi, ((3.5, 0.50, 0.0, 0.0), (2.5, 0.50, 0.0, 0.0)),
-            band=(-5.80, -4.00), center=-2.0, half=0.45, direction=-1),
+            band=(-5.80, -4.00), cross=-6.30, lateral_band=(-6.60, -3.00),
+            center=-2.0, half=0.45, direction=-1,
+            steps=((-4.32, -4.00, -2.40, -1.60, 0.12), (-4.64, -4.32, -2.40, -1.60, 0.24))),
     Segment("gully_ramp", (-6.20, -1.90), math.pi / 2, ((4.5, 0.40, 0.0, 0.0),), axis=1, band=(-1.60, -0.55),
-            center=-6.20, half=0.42, ground_check=False, spawn_z=0.36),
+            cross=-0.20, lateral_band=(-2.40, -0.40), center=-6.20, half=0.42, ground_check=False, spawn_z=0.36),
     # 砖木坑 L 形：从南侧短边进入，沿 +y 到北端后向 +x 从东侧短边离开。
     Segment("pit", (-6.20, 0.20), math.pi / 2, waypoints=((-6.20, 0.20), (-6.20, 1.85), (-4.55, 1.95)),
-            discs=((-6.20, 0.60), (-6.20, 1.80))),
+            discs=((-6.20, 0.60), (-6.20, 1.80)),
+            pit_rects=((-6.675, -5.725, 0.475, 1.45), (-6.675, -4.7125, 1.45, 2.425))),
+    # 训练分布：短边进、直线跨过内隔板从北侧离开（不要求 L 形转向）。
+    Segment("pit_straight", (-6.20, 0.20), math.pi / 2,
+            waypoints=((-6.20, 0.20), (-6.20, 1.20), (-6.20, 2.20), (-6.20, 2.90)),
+            discs=((-6.20, 0.60), (-6.20, 2.20)),
+            pit_rects=((-6.675, -5.725, 0.475, 1.45), (-6.675, -4.7125, 1.45, 2.425))),
     # 绕桩：三个必达区依次经过，足端不得踩上竖桩。
     Segment("slalom", (3.00, -2.0), 0.0, waypoints=(
         (3.00, -1.95), (3.35, -2.65), (3.80, -1.35), (4.20, -2.65), (4.70, -1.35), (5.10, -2.65),
@@ -102,12 +132,38 @@ class SegmentJudge:
         self.lateral = torch.zeros(num_envs, dtype=torch.bool, device=device)
         self.ground = torch.zeros(num_envs, dtype=torch.bool, device=device)
         self.stepped_post = torch.zeros(num_envs, dtype=torch.bool, device=device)
+        self.height_violation = torch.zeros(num_envs, dtype=torch.bool, device=device)
+        self.pit_ground = torch.zeros(num_envs, dtype=torch.bool, device=device)
+        self.steps = torch.zeros((num_envs, len(segment.steps)), dtype=torch.bool, device=device)
         self.max_lateral = torch.zeros(num_envs, device=device)
         self.blocks = torch.zeros((num_envs, len(segment.blocks)), dtype=torch.bool, device=device)
         self.discs = torch.zeros((num_envs, len(segment.discs)), dtype=torch.bool, device=device)
 
-    def update(self, base_xy: torch.Tensor, foot_xyz: torch.Tensor, terminated: torch.Tensor) -> None:
+    def update(self, base_xy: torch.Tensor, base_z: torch.Tensor, foot_xyz: torch.Tensor,
+               terminated: torch.Tensor) -> None:
         segment = self.segment
+        feet_ground = foot_xyz[..., 2] < GROUND_FOOT_Z
+        if segment.beams:
+            inside = (base_xy[:, 0] >= min(segment.band)) & (base_xy[:, 0] <= max(segment.band))
+            top = (base_z + 0.044)[:, None]
+            for beam in segment.beams:
+                near = (base_xy[:, 0] - beam).abs() < 0.06
+                self.height_violation |= inside & near & (top[:, 0] > segment.clearance + 0.005) & ~terminated
+        if segment.pit_rects:
+            inside_pit = ((base_xy[:, 0] >= segment.pit_rects[1][0]) & (base_xy[:, 0] <= segment.pit_rects[1][1])
+                          & (base_xy[:, 1] >= segment.pit_rects[0][2]) & (base_xy[:, 1] <= segment.pit_rects[1][3]))
+            # 只统计"已进入坑内且尚未从东/北短边离开"期间，坑外地面上的 ≥2 足。
+            active = inside_pit & (base_xy[:, 1] > 0.65) & ~terminated
+            allowed = torch.zeros_like(feet_ground)
+            for x0, x1, y0, y1 in segment.pit_rects:
+                allowed |= ((foot_xyz[..., 0] >= x0) & (foot_xyz[..., 0] <= x1)
+                            & (foot_xyz[..., 1] >= y0) & (foot_xyz[..., 1] <= y1))
+            self.pit_ground |= active & ((feet_ground & ~allowed).sum(-1) >= 2)
+        for index, (x0, x1, y0, y1, top) in enumerate(segment.steps):
+            on_step = ((foot_xyz[..., 0] >= x0 - 0.03) & (foot_xyz[..., 0] <= x1 + 0.03)
+                       & (foot_xyz[..., 1] >= y0 - 0.03) & (foot_xyz[..., 1] <= y1 + 0.03)
+                       & (foot_xyz[..., 2] >= top - 0.01) & (foot_xyz[..., 2] <= top + 0.12))
+            self.steps[:, index] |= on_step.any(-1)
         for post_x, post_y in segment.posts:
             near = ((foot_xyz[..., 0] - post_x).abs() <= 0.06) & ((foot_xyz[..., 1] - post_y).abs() <= 0.06)
             self.stepped_post |= (near & (foot_xyz[..., 2] > 0.08)).any(-1)
@@ -128,13 +184,17 @@ class SegmentJudge:
         across = base_xy[:, 1 - segment.axis]
         low, high = sorted(segment.band)
         inside = (along >= low) & (along <= high) & ~terminated
-        finish = high if segment.direction > 0 else low
+        finish = segment.cross if segment.cross is not None else (high if segment.direction > 0 else low)
         self.crossed |= (along - finish) * segment.direction > 0
+        if segment.lateral_band is None:
+            lateral_low, lateral_high = low, high
+        else:
+            lateral_low, lateral_high = sorted(segment.lateral_band)
+        lateral_inside = (along >= lateral_low) & (along <= lateral_high) & ~terminated
         self.max_lateral = torch.maximum(self.max_lateral, (across - segment.center).abs())
-        self.lateral |= inside & ((across - segment.center).abs() > segment.half)
+        self.lateral |= lateral_inside & ((across - segment.center).abs() > segment.half)
         feet_along = foot_xyz[..., segment.axis]
         feet_in_band = (feet_along >= low) & (feet_along <= high)
-        feet_ground = (foot_xyz[..., 2] < GROUND_FOOT_Z)
         if segment.rect is not None:
             x0, y0, x1, y1 = segment.rect
             inside_rect = ((foot_xyz[..., 0] >= x0) & (foot_xyz[..., 0] <= x1)
@@ -144,15 +204,20 @@ class SegmentJudge:
             self.ground |= inside & ((feet_ground & feet_in_band).sum(-1) >= 2)
 
     def result(self) -> dict:
-        passed = self.crossed & ~self.lateral & ~self.ground & ~self.stepped_post
+        passed = (self.crossed & ~self.lateral & ~self.ground & ~self.stepped_post
+                  & ~self.height_violation & ~self.pit_ground)
         if self.blocks.numel() > 0:
             passed = passed & self.blocks.all(-1)
         if self.discs.numel() > 0:
             passed = passed & self.discs.all(-1)
+        if self.steps.numel() > 0:
+            passed = passed & self.steps.all(-1)
         return {"pass": passed, "crossed": self.crossed, "stepped_post": self.stepped_post,
                 "lateral_violation": self.lateral, "ground_violation": self.ground,
+                "height_violation": self.height_violation, "pit_ground": self.pit_ground,
                 "missed": ~self.blocks.all(-1) if self.blocks.numel() > 0 else torch.zeros_like(self.crossed),
                 "missed_disc": ~self.discs.all(-1) if self.discs.numel() > 0 else torch.zeros_like(self.crossed),
+                "missed_step": ~self.steps.all(-1) if self.steps.numel() > 0 else torch.zeros_like(self.crossed),
                 "max_lateral": self.max_lateral}
 
 
@@ -199,7 +264,10 @@ def drive(env, judge, segment, actor, student, steps, args, camera, cfg, task, r
     phase_index, phase_step = 0, 0
     controller = WaypointController(segment.waypoints, env.device).expand(args.num_envs) if segment.waypoints else None
     for step in range(steps):
-        if segment.waypoints:
+        if step < args.settle_steps:
+            # 段首静止：让重置落姿先站起到步态高度，之后指令/步态不变。
+            env.set_play_commands(torch.zeros((args.num_envs, 3), device=env.device))
+        elif segment.waypoints:
             env.set_play_commands(controller.command(robot.data.root_link_pos_w, robot.data.heading_w,
                                                      segment.speed_cap, segment.wz_cap))
         else:
@@ -223,7 +291,8 @@ def drive(env, judge, segment, actor, student, steps, args, camera, cfg, task, r
         result = env.step(action)
         state = result.next_state
         terminated |= result.terminated
-        judge.update(robot.data.root_link_pos_w[:, :2], robot.data.site_pos_w[:, foot_ids], terminated)
+        judge.update(robot.data.root_link_pos_w[:, :2], robot.data.root_link_pos_w[:, 2],
+                     robot.data.site_pos_w[:, foot_ids], terminated)
         if writer is not None:
             distance = float((robot.data.root_link_pos_w[0, :2] - start[0]).norm())
             writer.append_data(overlay(env.raw_env.render(), f"ROBOCON2027 FIELD  {segment.name}",
@@ -247,6 +316,9 @@ def main() -> None:
     parser.add_argument("--segments", nargs="+", default=None)
     parser.add_argument("--num-envs", type=int, default=20)
     parser.add_argument("--step-scale", type=float, default=1.0, help="按默认时长比例延长或缩短分段回合。")
+    parser.add_argument("--seed", type=int, default=0, help="重置/域随机化种子；用于挑选稳定 take。")
+    parser.add_argument("--settle-steps", type=int, default=0,
+                        help="段首零指令静止的控制步数；用于遮住重置起身瞬态。")
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--student", type=Path, default=None)
     parser.add_argument("--corrupt", action="store_true")
@@ -277,8 +349,11 @@ def main() -> None:
     started = time.perf_counter()
     for segment in segments:
         cfg = source.cfg
+        cfg.env.seed = args.seed
         cfg.env.num_envs = args.num_envs
         cfg.terrain.asset_path = str(Path(__file__).resolve().parents[1] / FIELD_ASSET)
+        # 完整地图评估用外部规则判定器，关闭课程判据终止与出口成功。
+        cfg.terrain.arrive_exit = False
         cfg.terrain.curriculum = False
         cfg.terrain.max_init_level = 0
         cfg.student.enabled = student is not None
@@ -291,7 +366,11 @@ def main() -> None:
             render_mode="rgb_array" if args.video_dir is not None else None,
             video_height=args.video_height, video_width=args.video_width)
         spawn = torch.tensor((*segment.spawn, segment.spawn_z), device=env.device)
-        env._set_origins = lambda ids, spawn=spawn: env.raw_env.scene.env_origins.__setitem__(ids, spawn)
+
+        def fixed(ids, spawn=spawn):
+            env.raw_env.scene.env_origins[ids] = spawn
+
+        env._set_origins = fixed
         if args.video_dir is not None:
             camera_model = env.raw_env._offline_renderer._cam
             camera_model.distance = args.video_camera_distance
@@ -321,6 +400,9 @@ def main() -> None:
                "ground_violation_rate": float(outcome["ground_violation"].float().mean()),
                "lateral_violation_rate": float(outcome["lateral_violation"].float().mean()),
                "stepped_post_rate": float(outcome["stepped_post"].float().mean()),
+               "height_violation_rate": float(outcome["height_violation"].float().mean()),
+               "pit_ground_rate": float(outcome["pit_ground"].float().mean()),
+               "missed_step_rate": float(outcome["missed_step"].float().mean()),
                "missed_block_rate": float(outcome["missed"].float().mean()),
                "missed_disc_rate": float(outcome["missed_disc"].float().mean()),
                "mean_max_lateral_m": float(outcome["max_lateral"].mean())}
@@ -328,7 +410,8 @@ def main() -> None:
         print(f"{segment.name:11s} pass={row['pass_rate']:.3f} term={row['terminated_rate']:.3f} "
               f"cross={row['crossed_rate']:.3f} ground={row['ground_violation_rate']:.3f} "
               f"lat={row['lateral_violation_rate']:.3f} post={row['stepped_post_rate']:.3f} "
-              f"block={row['missed_block_rate']:.3f} disc={row['missed_disc_rate']:.3f}", flush=True)
+              f"block={row['missed_block_rate']:.3f} step={row['missed_step_rate']:.3f} "
+              f"disc={row['missed_disc_rate']:.3f} height={row['height_violation_rate']:.3f}", flush=True)
         env.close()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps({"checkpoint": str(args.checkpoint), "num_envs": args.num_envs,

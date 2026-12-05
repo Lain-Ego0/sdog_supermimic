@@ -48,6 +48,7 @@ GROUP_PREFIXES = (
     ("pit", ("pit_",)),
     ("tires", (TIRE_PREFIX,)),
     ("stepping", ("stepping_stones",)),
+    ("plank", ("platform_04",)),  # 单木桥 3000×400×100，地图中即 platform_04。
 )
 GROUP_KEYS = tuple(key for key, _ in GROUP_PREFIXES)
 
@@ -61,13 +62,22 @@ class FieldPatch:
     prism_bottoms: list[float] = field(default_factory=list)
     groups: dict[str, list[float]] = field(default_factory=dict)
     dropped_faces: dict[str, dict[str, int]] = field(default_factory=dict)
+    # 按 geom 名称保留几何，供逐障碍切补丁时按前缀精确选材。
+    named_boxes: dict[str, list[tuple[float, float, float, float, float, float]]] = field(default_factory=dict)
+    named_prisms: dict[str, list[tuple[np.ndarray, float]]] = field(default_factory=dict)
 
-    def box(self, x0, y0, x1, y1, bottom, top):
-        self.boxes.append((x0, y0, x1, y1, bottom, top))
+    def box(self, x0, y0, x1, y1, bottom, top, name=None):
+        value = (x0, y0, x1, y1, bottom, top)
+        self.boxes.append(value)
+        if name is not None:
+            self.named_boxes.setdefault(name, []).append(value)
 
-    def prism(self, triangle, bottom):
-        self.prisms.append(np.asarray(triangle, dtype=np.float64).reshape(3, 3))
+    def prism(self, triangle, bottom, name=None):
+        value = np.asarray(triangle, dtype=np.float64).reshape(3, 3)
+        self.prisms.append(value)
         self.prism_bottoms.append(float(bottom))
+        if name is not None:
+            self.named_prisms.setdefault(name, []).append((value.copy(), float(bottom)))
 
     def group(self, name, bounds):
         """bounds 为世界坐标 (x0, x1, y0, y1, z0, z1)；未登记名称不产生元数据。"""
@@ -107,7 +117,7 @@ def _add_aabb(patch, name, position, half, bottom, top):
     lower = position[:2] - half
     upper = position[:2] + half
     patch.box(lower[0] + LOCAL_OFFSET[0], lower[1] + LOCAL_OFFSET[1],
-              upper[0] + LOCAL_OFFSET[0], upper[1] + LOCAL_OFFSET[1], bottom, top)
+              upper[0] + LOCAL_OFFSET[0], upper[1] + LOCAL_OFFSET[1], bottom, top, name=name)
     patch.group(name, (lower[0], upper[0], lower[1], upper[1], bottom, top))
 
 
@@ -124,8 +134,8 @@ def _add_box(patch, name, position, size, yaw):
         corners = np.array([(-half_x, -half_y), (half_x, -half_y), (half_x, half_y), (-half_x, half_y)])
         world = corners @ np.array([[cos, sin], [-sin, cos]]) + position[:2]
         top_face = np.column_stack((world + LOCAL_OFFSET, np.full(4, top)))
-        patch.prism(top_face[[0, 1, 2]], bottom)
-        patch.prism(top_face[[0, 2, 3]], bottom)
+        patch.prism(top_face[[0, 1, 2]], bottom, name=name)
+        patch.prism(top_face[[0, 2, 3]], bottom, name=name)
         patch.group(name, (world[:, 0].min(), world[:, 0].max(), world[:, 1].min(), world[:, 1].max(), bottom, top))
 
 
@@ -145,7 +155,7 @@ def _add_cylinder(patch, name, position, size, yaw):
                 (center[0] + radius * math.cos(first), center[1] + radius * math.sin(first), top),
                 (center[0] + radius * math.cos(second), center[1] + radius * math.sin(second), top),
             ])
-            patch.prism(triangle, bottom)
+            patch.prism(triangle, bottom, name=name)
     patch.group(name, (position[0] - radius, position[0] + radius,
                        position[1] - radius, position[1] + radius, bottom, top))
 
@@ -163,8 +173,8 @@ def _add_tire(patch, name, position):
             (center_x + TIRE_INNER_RADIUS * cos[index], center_y + TIRE_INNER_RADIUS * sin[index], TIRE_HEIGHT),
         ])
         quad[:, :2] += LOCAL_OFFSET
-        patch.prism(quad[[0, 1, 2]], 0.0)
-        patch.prism(quad[[0, 2, 3]], 0.0)
+        patch.prism(quad[[0, 1, 2]], 0.0, name=name)
+        patch.prism(quad[[0, 2, 3]], 0.0, name=name)
     patch.group(name, (center_x - TIRE_OUTER_RADIUS, center_x + TIRE_OUTER_RADIUS,
                        center_y - TIRE_OUTER_RADIUS, center_y + TIRE_OUTER_RADIUS, 0.0, TIRE_HEIGHT))
 
@@ -196,7 +206,7 @@ def _add_mesh(patch, name, position, yaw, mesh):
             dropped["flat"] += 1
             continue
         top_face = triangle + np.array([LOCAL_OFFSET[0], LOCAL_OFFSET[1], 0.0])
-        patch.prism(top_face, RAMP_BOTTOM)
+        patch.prism(top_face, RAMP_BOTTOM, name=name)
     patch.dropped_faces[name] = dropped
 
 

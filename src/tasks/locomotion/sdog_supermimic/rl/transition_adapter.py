@@ -71,6 +71,9 @@ class SdogTransitionAdapter:
                         TerrainSurface.from_model(self.raw_env.sim.mj_model, self.device, terrain_map=self.map))
         self.task = SdogReferenceTaskModel(self.cfg, self.robot.data.default_joint_pos[0].clone(),
                               self.robot.data.soft_joint_pos_limits[0].clone(), self.surface, device=self.device)
+        if self.task.arrive_exit and tuple(self.map.family_names) != self.task.course_columns:
+            raise ValueError(f"Terrain asset columns {tuple(self.map.family_names)} do not match course meta "
+                             f"columns {self.task.course_columns}")
         self.task.bind_env(self.raw_env)
         self.foot_geom_id = self.raw_env.sim.mj_model.geom("robot/FL_foot_collision").id
         self.base_body_id = self.raw_env.sim.mj_model.body("robot/base").id
@@ -101,6 +104,10 @@ class SdogTransitionAdapter:
         self.mask_eligible = torch.tensor(eligible, device=self.device)
         self.terrain_half_size = torch.tensor(
             (self.map.rows * self.map.size[0] / 2 + 4., self.map.cols * self.map.size[1] / 2 + 4.), device=self.device)
+        self.spawn_offset = torch.zeros((self.num_envs, 3), device=self.device)
+        self.approach = torch.zeros(self.num_envs, device=self.device)
+        self.use_course_success = bool(self.cfg.terrain.arrive_exit and not play and not no_terminations)
+        self.use_rule_termination = bool(self.cfg.terrain.arrive_exit and not play and not no_terminations)
         self._state = None
         self._play_commands = None
         self.last_metrics = {}
@@ -143,7 +150,17 @@ class SdogTransitionAdapter:
             return
         terrain = self.raw_env.scene.terrain
         self.terrain_curriculum.sample(ids)
-        terrain.env_origins[ids] = self.terrain_curriculum.origins(ids)
+        origins = self.terrain_curriculum.origins(ids)
+        if self.cfg.terrain.arrive_exit:
+            # 进入随机化：出生点沿进入方向后移，覆盖完整地图 1~2 m 的障碍间距。
+            family = self.column_family_ids[self.terrain_curriculum.family_ids[ids]]
+            self.approach[ids] = (self.task.approach_low[family]
+                                  + torch.rand(ids.numel(), device=self.device)
+                                  * (self.task.approach_high[family] - self.task.approach_low[family]))
+            origins = origins.clone()
+            origins[:, 0] -= self.approach[ids]
+            self.spawn_offset[ids, 0] = self.approach[ids]
+        terrain.env_origins[ids] = origins
         # 同步原生可视化元数据，课程计算仍只有当前adapter这一处。
         terrain.terrain_levels[ids] = self.terrain_curriculum.levels[ids] + self.map.row_offset
         terrain.terrain_types[ids] = self.terrain_curriculum.family_ids[ids] + self.map.rings
@@ -158,7 +175,8 @@ class SdogTransitionAdapter:
         nominal = self.nominal_body_ipos
         context[:, CONTEXT_COM] = (ipos[ids, base] if ipos.ndim == 3 else ipos[base]) - nominal
         context[:, CONTEXT_ENCODER_BIAS] = self.robot.data.encoder_bias[ids]
-        context[:, CONTEXT_ORIGIN] = self.raw_env.scene.env_origins[ids]
+        # 判据以障碍入口为原点；助跑随机化只改出生点，不改判据带。
+        context[:, CONTEXT_ORIGIN] = self.raw_env.scene.env_origins[ids] + self.spawn_offset[ids]
         bounds, probability = self.command_curriculum.parameters(self.terrain_curriculum.family_ids[ids])
         context[:, CONTEXT_RANGES] = bounds
         context[:, CONTEXT_ZERO_PROBABILITY] = probability.squeeze(-1)
@@ -171,6 +189,8 @@ class SdogTransitionAdapter:
         return context
 
     def _reset_rows(self, ids):
+        # 评估脚本会覆写 _set_origins 直接给出生点；偏移清零后入口等于出生点。
+        self.spawn_offset[ids] = 0
         self._set_origins(ids)
         self.raw_env.reset(env_ids=ids)
         physical = self.task.read_physical(self.raw_env)
@@ -203,13 +223,18 @@ class SdogTransitionAdapter:
         final = self.task.advance(before, actions, physical, contact_times=contact_times)
         if play_commands is not None:
             final.command.copy_(play_commands)
-        terminated = (torch.zeros(self.num_envs, dtype=torch.bool, device=self.device) if self.no_terminations
-                      else self.task.hard_termination(final))
+        failure = (torch.zeros(self.num_envs, dtype=torch.bool, device=self.device) if self.no_terminations
+                   else self.task.hard_termination(final))
+        if self.use_rule_termination:
+            failure = failure | self.task.rule_termination(final)
+        success = ((self.task.course_success(final) & ~failure) if self.use_course_success
+                   else torch.zeros_like(failure))
+        terminated = failure | success
         truncated = raw_truncated.clone()
         if not self.map.plane and not self.no_terminations:
             # 沿用核心地形外4米的超时定义，不增加失败惩罚。
             truncated |= (self.task.world_position(final)[:, :2].abs() > self.terrain_half_size).any(-1)
-        terms = self.task.reward_terms(before, actions, final, terminated.float())
+        terms = self.task.reward_terms(before, actions, final, failure.float())
         dt = self.task.dt
         reward = dt * sum(self.task.reward_scales[name] * value for name, value in terms.items())
         for name, total in zip(self._reward_names, episode_sums, strict=True):
@@ -223,8 +248,10 @@ class SdogTransitionAdapter:
                        action_rms=actions.square().mean().sqrt(),
                        exteroceptive_fraction=self.task.actor_mask(before).mean(),
                        base_height=self.task.physical_features(final)[:, 0].mean(),
+                       course_success_rate=success.float().mean(),
+                       course_approach=self.approach.mean(),
                        fast_yaw=(final.physical[:, ANGULAR_BODY][:, 2].abs() > 3.0).float().mean())
-        return final, reward, terminated, truncated, metrics
+        return final, reward, terminated, truncated, success, metrics
 
     @torch.no_grad()
     def step(self, actions):
@@ -236,7 +263,7 @@ class SdogTransitionAdapter:
         contact_times = (sensor.current_air_time, sensor.current_contact_time, sensor.last_air_time,
                          contact_sensor.compute_first_contact(self.step_dt).float(), sensor.last_contact_time)
         episode_sums = tuple(self._episode_reward_sums[name] for name in self._reward_names)
-        final, reward, terminated, truncated, metrics = self._transition_kernel(
+        final, reward, terminated, truncated, success, metrics = self._transition_kernel(
             before, actions, physical, contact_times, raw_truncated, self._play_commands, episode_sums)
         if not self.play:
             self.command_curriculum.control_steps += 1
@@ -244,7 +271,8 @@ class SdogTransitionAdapter:
         # reset只写新内部副本，final和调用方持有的旧next_state始终独立。
         self._state = final.detached_clone()
         done_ids = (terminated | truncated).nonzero().flatten()
-        self.terrain_curriculum.update(self.raw_env, done_ids, before.command)
+        self.terrain_curriculum.update(self.raw_env, done_ids, before.command,
+                                       success if self.use_course_success else None)
         self.terrain_curriculum.advance(before.command, self.robot.data.heading_w, self.step_dt)
         episode_metrics = {}
         if done_ids.numel():

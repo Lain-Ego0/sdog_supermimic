@@ -79,8 +79,12 @@ class TerrainCurriculum:
         velocity = torch.stack((yaw.cos() * vx - yaw.sin() * vy, yaw.sin() * vx + yaw.cos() * vy), -1)
         self.commanded_displacement_w.add_(velocity * dt)
 
-    def update(self, env, ids, command):
-        """结算已结束回合；当前结束步的命令积分在此之后推进。"""
+    def update(self, env, ids, command, success=None):
+        """结算已结束回合；当前结束步的命令积分在此之后推进。
+
+        障碍课程用"到达出口"决定升降级：成功升一级、失败降一级；不再用移动距离，
+        因为成功终止会在离出生点 4 m 内结束回合。
+        """
         if not self.enabled or ids.numel() == 0:
             return
         terrain = env.scene.terrain
@@ -97,6 +101,9 @@ class TerrainCurriculum:
             move_up = (terrain_distance > self.map.size[0] / 2) & (commanded_distance >= 1.0)
             move_down = (distance < commanded_distance * 0.5) & ~move_up
         has_episode = (env.episode_length_buf[ids] > 0) & (env.common_step_counter > 0)
+        if self.map.cfg.mode == "robocon" and self.map.cfg.arrive_exit and success is not None:
+            move_up = success[ids]
+            move_down = ~success[ids]
         move_up &= has_episode
         move_down &= has_episode
         # 使用原生API保留最高级随机回落及最低等级截零的来源行为。

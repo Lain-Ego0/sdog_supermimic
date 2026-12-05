@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.robocon2027_terrain.field import build_field, group_meta, pack_asset  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_XML = Path("/home/zero/Documents/ROBOCON-Legged-Map/Robocon2027v4.xml")
+DEFAULT_XML = Path(__file__).resolve().parents[1].parent / "ROBOCON-Legged-Map/Robocon2027v4.xml"
 DEFAULT_OUTPUT = "src/assets/terrains/robocon2027_field.npz"
 DEFAULT_META = "src/assets/terrains/robocon2027_field_meta.json"
 

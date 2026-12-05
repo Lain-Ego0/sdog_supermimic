@@ -1,0 +1,70 @@
+{
+  "asset": "src/assets/terrains/robocon2027_gully_rev_curriculum.npz",
+  "xml": "Robocon2027v4.xml",
+  "columns": [
+    "flat",
+    "gully_rev"
+  ],
+  "rows": 10,
+  "patch_size": [
+    8.0,
+    8.0
+  ],
+  "entry": [
+    3.0,
+    4.0
+  ],
+  "families": {
+    "flat": {
+      "family": "flat",
+      "entry": [
+        3.0,
+        4.0,
+        0.0
+      ],
+      "span": 0.0,
+      "approach": [
+        0.3,
+        3.0
+      ],
+      "spawn_z": 0.0,
+      "lane_half": 0.45,
+      "lateral_band": null,
+      "ground_band": null,
+      "goal": null,
+      "goal_forward": 0.4,
+      "allow_rects": [],
+      "blocks": []
+    },
+    "gully_rev": {
+      "family": "gully_rev",
+      "entry": [
+        3.0,
+        4.0,
+        0.36
+      ],
+      "span": 2.5999999999999996,
+      "approach": [
+        0.3,
+        0.7
+      ],
+      "spawn_z": 0.36,
+      "lane_half": 0.45,
+      "lateral_band": [
+        -1.0,
+        3.1
+      ],
+      "ground_band": [
+        0.0,
+        1.96
+      ],
+      "goal": [
+        6.1,
+        4.0
+      ],
+      "goal_forward": 3.1,
+      "allow_rects": [],
+      "blocks": []
+    }
+  }
+}

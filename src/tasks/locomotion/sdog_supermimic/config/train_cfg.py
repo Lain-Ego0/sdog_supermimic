@@ -29,8 +29,14 @@ class SuperMimicTrainConfig:
     parkour_scale: float | None = None
     terrain_asset: Path | None = None
     """覆盖障碍课程地形资产路径；用于对照旧资产或指定自定义资产。"""
+    terrain_meta: Path | None = None
+    """覆盖逐障碍判据表路径；必须与 --terrain-asset 的列顺序一致。"""
     max_init_level: int | None = None
     """覆盖课程初始等级下限；仅障碍课程任务生效，用于前沿微调。"""
+    curriculum: bool = False
+    """障碍课程是否启用难度升降；单障碍技能资产（多行）需显式开启。"""
+    base_height_weight: float | None = None
+    """机身高度 L2 奖励权重（相对名义 0.2634 m）；负值压回默认姿态，默认不启用。"""
     heightmap_mask: str | None = None
     """高程掩码：camera 表示只保留学生相机视锥内的高程点，用于相机一致教师蒸馏。"""
     command_mode: str | None = None

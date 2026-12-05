@@ -1,8 +1,9 @@
 # Copyright (c) 2026-2027 zh
 """
 内容：
-    声明 ROBOCON2027 障碍课程的地块几何、难度课程与规则尺寸。
-    尺寸以《2027 年足式机器人挑战赛 V2.0》表 1 为准，供地形资产构建器与通过判据评估共用。
+    声明 ROBOCON2027 障碍课程的程序化地块几何、难度课程与规则尺寸。
+    尺寸以《2027 年足式机器人挑战赛 V2.0》表 1 为准；主训练地形改由地图 XML 生成
+    （tools/build_robocon2027_course.py），本模块保留作规则尺寸断言与历史资产构建。
 
 用法：
     地形资产由 tools/build_robocon2027_terrain.py 构建；评估侧读取 build_obstacle 的元数据判定通过。
@@ -32,7 +33,10 @@ FORWARD_RANGES = {
     "pit": (0.30, 0.60),
     "tires": (0.30, 0.60),
     "stepping": (0.30, 0.55),
+    "stepping_w": (0.30, 0.55),
     "plank": (0.35, 0.65),
+    "gully_ramp": (0.30, 0.50),
+    "gully_rev": (0.30, 0.50),
     "slalom": (0.30, 0.55),
 }
 
@@ -47,7 +51,10 @@ LABELS = {
     "pit": "砖木坑",
     "tires": "轮胎阵",
     "stepping": "梅花桩",
+    "stepping_w": "梅花桩(反向)",
     "plank": "单木桥",
+    "gully_ramp": "沟壑斜坡",
+    "gully_rev": "沟壑反向",
     "slalom": "绕桩",
 }
 
@@ -91,6 +98,18 @@ class Patch:
             ])
             self.prism(quad[[0, 1, 2]], z0)
             self.prism(quad[[0, 2, 3]], z0)
+
+    def mirror_x(self):
+        """沿障碍自身跨度中心镜像，保持出生点到障碍的距离不变。
+
+        用于双向技能：同一障碍族的镜像地块等价于原几何的反向通过，交错相位随之翻转。
+        """
+        center = 0.5 * (self.meta["span"][0] + self.meta["span"][1])
+        self.boxes = [(2.0 * center - x1, y0, 2.0 * center - x0, y1, z0, z1)
+                      for x0, y0, x1, y1, z0, z1 in self.boxes]
+        self.prisms = [np.stack((2.0 * center - prism[:, 0], prism[:, 1], prism[:, 2]), -1)
+                       for prism in self.prisms]
+        self.meta = {**self.meta, "mirrored": True}
 
 
 def _lerp(low, high, difficulty):
@@ -274,13 +293,18 @@ _GEOMETRY = {
 }
 
 
-def build_obstacle(name: str, difficulty: float) -> Patch:
-    """返回单块地块几何；难度 0..1，1 为规则尺寸。"""
+def build_obstacle(name: str, difficulty: float, mirror: bool = False) -> Patch:
+    """返回单块地块几何；难度 0..1，1 为规则尺寸。
+
+    mirror 为真时把障碍沿自身跨度中心镜像（地板保持整块），用于双向技能资产。
+    """
     if not 0.0 <= difficulty <= 1.0:
         raise ValueError(f"Difficulty must be in [0, 1], got {difficulty}")
     patch = Patch()
-    patch.box(0.0, 0.0, PATCH_SIZE[0], PATCH_SIZE[1], FLOOR_BOTTOM, 0.0)
     _GEOMETRY[name](patch, difficulty)
+    if mirror:
+        patch.mirror_x()
+    patch.box(0.0, 0.0, PATCH_SIZE[0], PATCH_SIZE[1], FLOOR_BOTTOM, 0.0)
     return patch
 
 

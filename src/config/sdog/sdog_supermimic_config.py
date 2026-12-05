@@ -224,9 +224,13 @@ class SdogCfg(BaseConfig):
         warmup_iterations = 0  # Parkour 前若干轮只使用非特殊地形。
         use_pit_termination = True  # gap/stepping stones 掉坑终止与想象失败。
         use_terrace_termination = False  # 规则"≥1/2 足触地即失败"的障碍带触地终止。
-        terrace_families = ()  # 启用触地终止的地形族。
-        terrace_band = (0.0, 0.0)  # 通行带相对出生点的 x 区间（米）。
         terrace_clearance_m = 0.03  # 足端相对地面高于该值才算离开地面。
+        # 逐障碍判据表（入口、通行带、触地区、出口目标）；训练与评测共用。
+        course_meta_path = ""
+        # 规则"入口→出口"：到达出口目标即成功终止并给一次奖励。
+        arrive_exit = False
+        # 已由逐族 meta 的 approach 取代；保留字段只为读取旧训练快照。
+        approach_range = (0.3, 3.0)
         field_resolution_m = 0.02
         field_half_m = 6.5
         field_cache_dir = "logs/heightfields"
@@ -301,6 +305,7 @@ class SdogCfg(BaseConfig):
         torque_over_soft_scale = 50.0
         torque_over_hard_scale = 25.0
         torque_clip = 50.0  # 来源奖励明确对限幅前PD力矩设置此上限。
+        base_height_target_m = 0.2634  # 名义站姿机身高度（init_state.pos.z）。
         feet_air_time_threshold = 0.5
         contact_time_variance_clip = 0.5
 
@@ -332,3 +337,5 @@ class SdogCfg(BaseConfig):
             is_alive = 1.0
             termination_penalty = -100.0
             straight_yaw_huber = -0.5
+            base_height_l2 = 0.0
+            course_success = 0.0

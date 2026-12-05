@@ -5,7 +5,7 @@
 
 用法：
     python scripts/eval_robocon2027.py --checkpoint <teacher>/model_15000.pt \
-        --output logs/experiments/robocon2027_teacher.json --levels 9
+        --output logs/experiments/robocon2027_course_field.json --levels 0
     python scripts/eval_robocon2027.py --checkpoint <teacher>/model_15000.pt \
         --families gully tires --num-envs 100 --steps 1000
 """
@@ -18,6 +18,7 @@ from pathlib import Path
 import sys
 import time
 
+import numpy as np
 import torch
 
 if __package__ in {None, ""}:
@@ -25,8 +26,7 @@ if __package__ in {None, ""}:
 
 from agents.proof_student.data import corrupt_depth, preprocess_depth
 from src.config.sdog.robocon2027_obstacles import FORWARD_RANGES
-from src.config.sdog.robocon2027_obstacles import SPAWN
-from src.tasks.locomotion.sdog_supermimic.mdp.robocon2027_rules import asset_judge
+from src.tasks.locomotion.sdog_supermimic.mdp.robocon2027_rules import course_judge
 from src.tasks.locomotion.sdog_supermimic.mdp.state_spec import FOOT_NAMES
 from src.tasks.locomotion.sdog_supermimic.rl.checkpoints import checkpoint_actor, load_playback_source
 from src.tasks.locomotion.sdog_supermimic.rl.transition_adapter import SdogTransitionAdapter
@@ -42,10 +42,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="ROBOCON2027 rule-based teacher evaluation.")
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--levels", type=int, nargs="+", default=(9,))
+    parser.add_argument("--levels", type=int, nargs="+", default=(0,))
     parser.add_argument("--families", nargs="+", default=None)
     parser.add_argument("--num-envs", type=int, default=100)
     parser.add_argument("--steps", type=int, default=1000)
+    parser.add_argument("--approach", type=float, default=0.5,
+                        help="出生点相对规则入口的后移距离（米）；训练分布为 0.3–3.0。")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--student", type=Path, default=None, help="depth 学生检查点；给定后评估学生闭环。")
@@ -93,6 +95,10 @@ def main() -> None:
         student = DepthStudent(actor, latent_dim=64, history=2).to(args.device)
         student.load_state_dict(checkpoint["student"], strict=True)
         student.eval()
+    course_meta = json.loads((Path(__file__).resolve().parents[1] / cfg.terrain.course_meta_path).read_text(
+        encoding="utf-8"))["families"]
+    rows = int(np.load(Path(__file__).resolve().parents[1] / cfg.terrain.asset_path)["num_rows"])
+    entry = torch.tensor((3.0, 4.0), device=args.device)
     env = SdogTransitionAdapter(cfg, device=args.device, play=True)
     task = env.task
     robot = env.raw_env.scene["robot"]
@@ -103,7 +109,10 @@ def main() -> None:
         if missing:
             raise ValueError(f"Unknown terrain families: {missing}")
         families = tuple(args.families)
-    rows = []
+    if any(level < 0 or level >= rows for level in args.levels):
+        raise ValueError(f"--levels {args.levels} out of range for asset with {rows} rows; "
+                         f"rule-size row is {rows - 1}")
+    rows_out = []
     started = time.perf_counter()
     case = 0
     for family in families:
@@ -117,14 +126,19 @@ def main() -> None:
                 curriculum.family_ids[ids] = family_id
                 curriculum.levels[ids] = level
                 terrain = env.raw_env.scene.terrain
-                terrain.env_origins[ids] = curriculum.origins(ids)
+                entry_origins = curriculum.origins(ids)
+                spawn = entry_origins.clone()
+                spawn[:, 0] -= args.approach
+                terrain.env_origins[ids] = spawn
                 terrain.terrain_levels[ids] = level
                 terrain.terrain_types[ids] = family_id
             env._set_origins = fixed
             state = env.reset()
             origins = env.raw_env.scene.env_origins.clone()
-            judge = asset_judge(family, level / (env.map.rows - 1), args.num_envs, env.device)
-            judge.reset(origins[:, :2] - torch.tensor(SPAWN[:2], device=env.device))
+            # 判据原点仍是补丁角点：出生点 = 入口 - approach，加回 approach 得到入口。
+            origins[:, 0] += args.approach
+            judge = course_judge(family, course_meta, args.num_envs, env.device)
+            judge.reset(origins[:, :2] - entry)
             env.set_play_commands((speed, 0.0, 0.0))
             terminated = torch.zeros((args.num_envs,), dtype=torch.bool, device=env.device)
             history = task.observe(state)[:, None].expand(-1, cfg.env.num_obs_history, -1).contiguous()
@@ -180,7 +194,7 @@ def main() -> None:
             if student is not None:
                 row["mean_gate"] = gate_sum / args.steps
                 row["action_mse"] = action_mse / args.steps
-            rows.append(row)
+            rows_out.append(row)
             print(f"{family:9s} L{level} pass={row['pass_rate']:.3f} term={row['terminated_rate']:.3f} "
                   f"cross={row['crossed_rate']:.3f} ground={row['ground_violation_rate']:.3f} "
                   f"lat={row['lateral_violation_rate']:.3f} missed={row['missed_rate']:.3f} "
@@ -189,7 +203,7 @@ def main() -> None:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps({"checkpoint": str(args.checkpoint), "steps": args.steps,
                                        "num_envs": args.num_envs, "seconds": time.perf_counter() - started,
-                                       "rows": rows}, indent=2), encoding="utf-8")
+                                       "rows": rows_out}, indent=2), encoding="utf-8")
     print(f"wrote {args.output}", flush=True)
 
 

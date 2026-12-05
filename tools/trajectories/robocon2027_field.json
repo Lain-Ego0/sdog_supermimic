@@ -1,0 +1,447 @@
+{
+  "name": "robocon2027_field",
+  "note": "逐障碍分段回放：每段从规则入口位姿静止起步，按障碍选用技能检查点。",
+  "segments": [
+    {
+      "name": "wall",
+      "start": [
+        -1.2,
+        2.0,
+        0.1
+      ],
+      "yaw": 0.0,
+      "speed": 0.7,
+      "wz_cap": 0.3,
+      "waypoints": [
+        [
+          -0.6,
+          2.0
+        ],
+        [
+          0.4,
+          2.0
+        ],
+        [
+          1.2,
+          2.0
+        ],
+        [
+          2.2,
+          2.0
+        ]
+      ],
+      "checkpoint": "logs/supermimic/sdog_supermimic/robocon/2026-12-03_22-59-09_586302_robocon2027_frontier/model_5000.pt",
+      "min_speed": 0.7,
+      "rule": {
+        "axis": 0,
+        "band": [
+          1.16,
+          1.24
+        ],
+        "center": 2.0,
+        "half": 0.45,
+        "direction": 1,
+        "ground": false
+      },
+      "strafe": false,
+      "tolerance": 0.45
+    },
+    {
+      "name": "plank",
+      "start": [
+        0.55,
+        2.0,
+        0.0
+      ],
+      "yaw": 3.141592653589793,
+      "speed": 0.5,
+      "wz_cap": 0.3,
+      "waypoints": [
+        [
+          0.55,
+          2.0
+        ],
+        [
+          -0.6,
+          2.0
+        ],
+        [
+          -3.95,
+          2.0
+        ]
+      ],
+      "checkpoint": "logs/supermimic/sdog_supermimic/robocon/2026-12-03_22-59-09_586302_robocon2027_frontier/model_5000.pt",
+      "min_speed": 0.5,
+      "rule": {
+        "axis": 0,
+        "band": [
+          -3.5,
+          -0.5
+        ],
+        "center": 2.0,
+        "half": 0.2,
+        "direction": -1,
+        "ground": true
+      },
+      "strafe": false
+    },
+    {
+      "name": "frame",
+      "start": [
+        2.6,
+        -2.02,
+        0.0
+      ],
+      "yaw": 3.141592653589793,
+      "speed": 0.4,
+      "wz_cap": 0.3,
+      "waypoints": [
+        [
+          2.0,
+          -2.02
+        ],
+        [
+          1.4,
+          -2.02
+        ],
+        [
+          0.9,
+          -2.02
+        ],
+        [
+          0.2,
+          -2.02
+        ]
+      ],
+      "checkpoint": "logs/supermimic/sdog_supermimic/robocon/2026-12-03_23-43-33_905212_robocon2027_frame_skill/model_4000.pt",
+      "min_speed": 0.4,
+      "rule": {
+        "axis": 0,
+        "band": [
+          0.54,
+          1.46
+        ],
+        "center": -2.02,
+        "half": 0.45,
+        "direction": -1,
+        "ground": false
+      },
+      "strafe": false
+    },
+    {
+      "name": "tires",
+      "start": [
+        -3.6,
+        -2.0,
+        0.0
+      ],
+      "yaw": 0.0,
+      "speed": 0.5,
+      "wz_cap": 0.3,
+      "waypoints": [
+        [
+          -2.9,
+          -2.0
+        ],
+        [
+          -2.0,
+          -2.0
+        ],
+        [
+          -1.2,
+          -2.0
+        ],
+        [
+          -0.4,
+          -2.0
+        ]
+      ],
+      "checkpoint": "logs/supermimic/sdog_supermimic/robocon/2026-12-03_22-59-09_586302_robocon2027_frontier/model_5000.pt",
+      "min_speed": 0.5,
+      "rule": {
+        "axis": 0,
+        "band": [
+          -3.1,
+          -0.9
+        ],
+        "center": -2.0,
+        "half": 0.55,
+        "direction": 1,
+        "ground": true
+      },
+      "strafe": false
+    },
+    {
+      "name": "stepping",
+      "start": [
+        2.5,
+        2.0,
+        0.0
+      ],
+      "yaw": 0.0,
+      "speed": 0.5,
+      "wz_cap": 0.3,
+      "waypoints": [
+        [
+          2.5,
+          2.0
+        ],
+        [
+          3.0,
+          2.0
+        ],
+        [
+          5.2,
+          2.0
+        ],
+        [
+          6.6,
+          2.0
+        ]
+      ],
+      "checkpoint": "logs/supermimic/sdog_supermimic/robocon/2026-12-04_18-55-28_696225_robocon2027_stepping_bi3/model_4000.pt",
+      "min_speed": 0.5,
+      "rule": {
+        "axis": 0,
+        "band": [
+          2.9,
+          6.3
+        ],
+        "center": 2.0,
+        "half": 0.45,
+        "direction": 1,
+        "ground": true
+      },
+      "strafe": false
+    },
+    {
+      "name": "gully",
+      "start": [
+        -3.6,
+        -2.0,
+        0.0
+      ],
+      "yaw": 3.141592653589793,
+      "speed": 0.5,
+      "wz_cap": 0.3,
+      "waypoints": [
+        [
+          -4.2,
+          -2.0
+        ],
+        [
+          -5.0,
+          -2.0
+        ],
+        [
+          -5.7,
+          -2.0
+        ],
+        [
+          -6.3,
+          -2.0
+        ]
+      ],
+      "checkpoint": "logs/supermimic/sdog_supermimic/robocon/2026-12-03_22-59-09_586302_robocon2027_frontier/model_5000.pt",
+      "min_speed": 0.5,
+      "rule": {
+        "axis": 0,
+        "band": [
+          -5.8,
+          -4.0
+        ],
+        "center": -2.0,
+        "half": 0.45,
+        "direction": -1,
+        "ground": true
+      },
+      "strafe": false
+    },
+    {
+      "name": "gully_ramp",
+      "start": [
+        -6.2,
+        -1.9,
+        0.36
+      ],
+      "yaw": 1.5707963267948966,
+      "speed": 0.45,
+      "wz_cap": 0.3,
+      "waypoints": [
+        [
+          -6.2,
+          -1.9
+        ],
+        [
+          -6.2,
+          -1.0
+        ],
+        [
+          -6.2,
+          -0.1
+        ],
+        [
+          -6.2,
+          0.3
+        ]
+      ],
+      "checkpoint": "logs/supermimic/sdog_supermimic/robocon/2026-12-03_22-59-09_586302_robocon2027_frontier/model_5000.pt",
+      "min_speed": 0.45,
+      "rule": {
+        "axis": 1,
+        "band": [
+          -1.6,
+          -0.55
+        ],
+        "center": -6.2,
+        "half": 0.42,
+        "direction": 1,
+        "ground": true
+      },
+      "strafe": false
+    },
+    {
+      "name": "pit",
+      "start": [
+        -6.2,
+        0.2,
+        0.0
+      ],
+      "yaw": 1.5707963267948966,
+      "speed": 0.4,
+      "wz_cap": 0.3,
+      "waypoints": [
+        [
+          -6.2,
+          0.6
+        ],
+        [
+          -6.2,
+          1.2
+        ],
+        [
+          -6.2,
+          1.85
+        ],
+        [
+          -5.2,
+          1.95
+        ],
+        [
+          -4.05,
+          1.95
+        ]
+      ],
+      "checkpoint": "logs/supermimic/sdog_supermimic/robocon/2026-12-03_22-59-09_586302_robocon2027_frontier/model_5000.pt",
+      "min_speed": 0.4,
+      "rule": {
+        "axis": 0,
+        "band": [
+          -6.71,
+          -4.7
+        ],
+        "center": 1.45,
+        "half": 2.0,
+        "direction": 1,
+        "ground": false,
+        "discs": [
+          [
+            -6.2,
+            0.6
+          ],
+          [
+            -6.2,
+            1.8
+          ]
+        ]
+      },
+      "strafe": false,
+      "tolerance": 0.45
+    },
+    {
+      "name": "slalom",
+      "start": [
+        3.0,
+        -2.0,
+        0.0
+      ],
+      "yaw": 0.0,
+      "speed": 0.45,
+      "wz_cap": 1.2,
+      "waypoints": [
+        [
+          3.0,
+          -1.95
+        ],
+        [
+          3.35,
+          -2.65
+        ],
+        [
+          3.8,
+          -1.35
+        ],
+        [
+          4.2,
+          -2.65
+        ],
+        [
+          4.7,
+          -1.35
+        ],
+        [
+          5.1,
+          -2.65
+        ],
+        [
+          5.6,
+          -1.35
+        ],
+        [
+          6.55,
+          -2.45
+        ],
+        [
+          6.55,
+          -1.05
+        ],
+        [
+          5.45,
+          -0.1
+        ],
+        [
+          6.0,
+          0.4
+        ]
+      ],
+      "checkpoint": "logs/supermimic/sdog_supermimic/robocon/2026-12-04_00-22-29_188065_robocon2027_nav2/model_3500.pt",
+      "min_speed": 0.4,
+      "rule": {
+        "axis": 0,
+        "band": [
+          3.25,
+          6.05
+        ],
+        "center": -1.1,
+        "half": 1.6,
+        "direction": 1,
+        "ground": false,
+        "discs": [
+          [
+            3.0,
+            -2.0
+          ],
+          [
+            6.55,
+            -2.45
+          ],
+          [
+            6.0,
+            0.4
+          ]
+        ]
+      },
+      "strafe": true
+    }
+  ]
+}

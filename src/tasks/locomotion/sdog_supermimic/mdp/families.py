@@ -40,11 +40,13 @@ PROOF_PARKOUR = TerrainFamilies(
 )
 
 # 导航技能（绕桩）与越障族共享族号空间，训练资产可以只取其中若干列。
+# 额外技能族（反向梅花桩、沟壑斜坡、绕桩）排在地图主族之后，只占用上下文族号。
 ROBOCON2027 = TerrainFamilies(
-    names=(*ROBOCON2027_FAMILIES, "slalom"),
-    special=tuple(name for name in ROBOCON2027_FAMILIES if name != "flat"),
-    forward=(*ROBOCON2027_FAMILIES, "slalom"),
-    edge=("gully", "pit", "tires", "stepping", "plank"),
+    names=(*ROBOCON2027_FAMILIES, "slalom", "gully_ramp", "stepping_w", "gully_rev"),
+    special=tuple(name for name in (*ROBOCON2027_FAMILIES, "slalom", "gully_ramp", "stepping_w", "gully_rev")
+                  if name != "flat"),
+    forward=(*ROBOCON2027_FAMILIES, "slalom", "gully_ramp", "stepping_w", "gully_rev"),
+    edge=("gully", "pit", "tires", "stepping", "plank", "gully_ramp", "stepping_w", "gully_rev"),
     pit=ROBOCON2027_PIT_FAMILIES,
 )
 

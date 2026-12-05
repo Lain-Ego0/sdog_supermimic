@@ -1,7 +1,9 @@
 # Copyright (c) 2026-2027 zh
 """内容：将PROOF官方教师的高程、本体观测和奖励接入S-Dog可微世界模型。"""
 
+import json
 import math
+from pathlib import Path
 
 import torch
 from torch import Tensor
@@ -31,6 +33,9 @@ from .state_spec import (
 )
 
 
+PROJECT_ROOT = Path(__file__).resolve().parents[5]
+
+
 class SdogReferenceTaskModel:
     """真实采集与想象共用教师观测、残差状态、奖励和回合记忆。"""
 
@@ -55,14 +60,16 @@ class SdogReferenceTaskModel:
         self.reward_scales = cfg.to_dict()["reward"]["scales"]
         self.dynamics = ResidualDynamics(self.dt, cfg.control.decimation)
         self.kinematics = SdogKinematics(device=self.device)
+        self.arrive_exit = False
         if self.obstacle_course:
             families = self.families
             self.pit_family = torch.tensor([name in families.pit for name in families.names], device=self.device)
             self.special_family = torch.tensor(
                 [name in families.special for name in families.names], device=self.device)
             self.edge_family = torch.tensor([name in families.edge for name in families.names], device=self.device)
-            self.terrace_family = torch.tensor(
-                [name in cfg.terrain.terrace_families for name in families.names], device=self.device)
+            self.arrive_exit = bool(cfg.terrain.arrive_exit)
+            if self.arrive_exit:
+                self._load_course_meta(cfg.terrain.course_meta_path)
             axis = self.default_joint_pos.new_tensor((-.01, .01))
             yz = torch.stack(torch.meshgrid(axis, axis, indexing="ij"), -1).reshape(4, 2)
             self.volume_offsets = torch.cat((torch.zeros_like(yz[:, :1]), yz), -1)
@@ -105,6 +112,71 @@ class SdogReferenceTaskModel:
                          if self.obstacle_course else
                          "sdog_proof_teacher_ae910b8_contact_events_residual_fk_v4"),
             model_id="supermimic_proof_teacher_v5")
+
+    def _load_course_meta(self, meta_path: str) -> None:
+        """载入逐障碍判据表：通行带、触地区、允许触地矩形与出口目标，全部按族号索引。"""
+        payload = json.loads((PROJECT_ROOT / meta_path).read_text(encoding="utf-8"))
+        entries = payload["families"]
+        self.course_columns = tuple(payload["columns"])
+        names = self.families.names
+        missing = [name for name in payload["columns"] if name not in names]
+        if missing:
+            raise ValueError(f"Course meta columns are not registered terrain families: {missing}")
+        lateral_check, lateral_low, lateral_high, lateral_half = [], [], [], []
+        ground_check, ground_low, ground_high = [], [], []
+        allow_rects, allow_count = [], []
+        goal_enabled, goal_forward = [], []
+        approach_low, approach_high, course_span = [], [], []
+        for name in names:
+            meta = entries[name] if name in entries else None
+            if meta is None:
+                # 未参与本课程资产的技能族（如 slalom）不启用任何判据。
+                lateral_check.append(False)
+                lateral_low.append(0.0)
+                lateral_high.append(0.0)
+                lateral_half.append(0.0)
+                ground_check.append(False)
+                ground_low.append(0.0)
+                ground_high.append(0.0)
+                allow_rects.append([[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]])
+                allow_count.append(0)
+                goal_enabled.append(False)
+                goal_forward.append(0.0)
+                approach_low.append(0.0)
+                approach_high.append(0.0)
+                course_span.append(0.0)
+                continue
+            lateral = meta["lateral_band"]
+            lateral_check.append(lateral is not None)
+            lateral_low.append(lateral[0] if lateral is not None else 0.0)
+            lateral_high.append(lateral[1] if lateral is not None else 0.0)
+            lateral_half.append(meta["lane_half"])
+            ground = meta["ground_band"]
+            ground_check.append(ground is not None)
+            ground_low.append(ground[0] if ground is not None else 0.0)
+            ground_high.append(ground[1] if ground is not None else 0.0)
+            if len(meta["allow_rects"]) > 2:
+                raise ValueError(f"Family {name} has more than two allowed ground rectangles")
+            rects = list(meta["allow_rects"]) + [[0.0, 0.0, 0.0, 0.0]] * (2 - len(meta["allow_rects"]))
+            allow_rects.append(rects)
+            allow_count.append(len(meta["allow_rects"]))
+            goal_enabled.append(meta["goal"] is not None)
+            goal_forward.append(meta["goal_forward"] if meta["goal"] is not None else 0.0)
+            approach_low.append(meta["approach"][0])
+            approach_high.append(meta["approach"][1])
+            course_span.append(meta["span"])
+        def tensor(values, dtype=torch.float32):
+            return torch.tensor(values, dtype=dtype, device=self.device)
+        self.lateral_check = tensor(lateral_check, torch.bool)
+        self.lateral_low, self.lateral_high, self.lateral_half = tensor(lateral_low), tensor(lateral_high), tensor(lateral_half)
+        self.ground_check = tensor(ground_check, torch.bool)
+        self.ground_low, self.ground_high = tensor(ground_low), tensor(ground_high)
+        self.allow_rects = tensor(allow_rects)  # (F, 2, 4)：前向起点、终点、横向起点、终点
+        self.allow_count = tensor(allow_count, torch.long)
+        self.goal_enabled = tensor(goal_enabled, torch.bool)
+        self.goal_forward = tensor(goal_forward)
+        self.approach_low, self.approach_high = tensor(approach_low), tensor(approach_high)
+        self.course_span = tensor(course_span)
 
     # ---------- 真实物理状态 ----------
 
@@ -445,10 +517,33 @@ class SdogReferenceTaskModel:
         if self.obstacle_course and self.cfg.terrain.use_pit_termination:
             pit, margin = self._pit_status(state)
             failure = failure | (pit & (margin < 0))
-        if self.obstacle_course and self.cfg.terrain.use_terrace_termination:
+        return failure
+
+    def rule_termination(self, state: TaskState) -> Tensor:
+        """规则判据失败终止；只在训练采集时启用，评估由外部规则判定器给出。"""
+        failure = torch.zeros(state.physical.shape[0], dtype=torch.bool, device=self.device)
+        if self.cfg.terrain.use_terrace_termination:
             terrace, _ = self._terrace_contact(state.physical, state.context)
             failure = failure | terrace
-        return failure
+        return failure | self._lateral_excursion(state.physical, state.context)
+
+    def _lateral_excursion(self, physical, context) -> Tensor:
+        """规则判据：障碍通行带内横向偏离车道中线即判绕过障碍，直接终止。"""
+        pose = physical[:, POSE]
+        family = context[:, CONTEXT_TERRAIN_FAMILY].long()
+        local_x = pose[:, 0] - context[:, CONTEXT_ORIGIN][:, 0]
+        local_y = pose[:, 1] - context[:, CONTEXT_ORIGIN][:, 1]
+        inside = (local_x >= self.lateral_low[family]) & (local_x <= self.lateral_high[family])
+        return (self.lateral_check[family] & inside & (local_y.abs() > self.lateral_half[family]))
+
+    def course_success(self, state: TaskState) -> Tensor:
+        """规则判据：越过出口平面且仍在车道内即通过该障碍。"""
+        pose = state.physical[:, POSE]
+        family = state.context[:, CONTEXT_TERRAIN_FAMILY].long()
+        local_x = pose[:, 0] - state.context[:, CONTEXT_ORIGIN][:, 0]
+        local_y = pose[:, 1] - state.context[:, CONTEXT_ORIGIN][:, 1]
+        return (self.goal_enabled[family] & (local_x >= self.goal_forward[family])
+                & (local_y.abs() <= self.lateral_half[family]))
 
     def terminal_event_label(self, result) -> Tensor:
         """终态接触含终止转移，不读取reset后状态或截断标签。"""
@@ -462,25 +557,33 @@ class SdogReferenceTaskModel:
         return pit, margin
 
     def _terrace_contact(self, physical, context, *, soft=False):
-        """规则判据：障碍带内 ≥2 足触地即失败；soft 时返回可微失败概率。"""
+        """规则判据：障碍带内 ≥2 足触地即失败；允许触地矩形内的地面不计违规。"""
         feet = physical[:, FEET].reshape(-1, 4, 3)
         pose = physical[:, POSE]
         yaw = pose[:, 2:3]
         centers = torch.stack((yaw.cos() * feet[..., 0] - yaw.sin() * feet[..., 1],
                                yaw.sin() * feet[..., 0] + yaw.cos() * feet[..., 1]), -1) + pose[:, None, :2]
-        # 净空相对地块地面（出生点 z），不能用足下局部表面：站上 0.1 m 桩面时后者会误判为触地。
+        # 净空相对地块地面（入口 z），不能用足下局部表面：站上 0.1 m 桩面时后者会误判为触地。
         base_z = self.surface_height(pose[:, :2])[:, None] + physical[:, HEIGHT]
         clearance = base_z + feet[..., 2] - context[:, CONTEXT_ORIGIN][:, None, 2]
-        local_x = centers[..., 0] - context[:, CONTEXT_ORIGIN][:, None, 0]
-        low, high = self.cfg.terrain.terrace_band
-        terrace = self.terrace_family[context[:, CONTEXT_TERRAIN_FAMILY].long()]
+        feet_forward = centers[..., 0] - context[:, CONTEXT_ORIGIN][:, None, 0]
+        feet_lateral = centers[..., 1] - context[:, CONTEXT_ORIGIN][:, None, 1]
+        family = context[:, CONTEXT_TERRAIN_FAMILY].long()
+        rect = self.allow_rects[family]  # (N, 2, 4)
+        inside_a = ((feet_forward >= rect[:, None, 0, 0]) & (feet_forward <= rect[:, None, 0, 1])
+                    & (feet_lateral >= rect[:, None, 0, 2]) & (feet_lateral <= rect[:, None, 0, 3]))
+        inside_b = ((feet_forward >= rect[:, None, 1, 0]) & (feet_forward <= rect[:, None, 1, 1])
+                    & (feet_lateral >= rect[:, None, 1, 2]) & (feet_lateral <= rect[:, None, 1, 3]))
+        allowed = (inside_a & (self.allow_count[family] >= 1)[:, None]) | (inside_b & (self.allow_count[family] >= 2)[:, None])
+        low, high = self.ground_low[family][:, None], self.ground_high[family][:, None]
         if soft:
             on_ground = torch.sigmoid((self.cfg.terrain.terrace_clearance_m - clearance) / 0.01)
-            in_band = torch.sigmoid((local_x - low) / 0.02) * torch.sigmoid((high - local_x) / 0.02)
-            return terrace, torch.sigmoid(((on_ground * in_band).sum(-1) - 1.5) / 0.25) * terrace
-        in_band = (local_x >= low) & (local_x <= high)
-        on_ground = (clearance < self.cfg.terrain.terrace_clearance_m) & in_band
-        return terrace & (on_ground.sum(-1) >= 2), on_ground
+            in_band = torch.sigmoid((feet_forward - low) / 0.02) * torch.sigmoid((high - feet_forward) / 0.02)
+            violating = on_ground * in_band * (~allowed).float()
+            return self.ground_check[family], torch.sigmoid((violating.sum(-1) - 1.5) / 0.25) * self.ground_check[family]
+        in_band = (feet_forward >= low) & (feet_forward <= high)
+        on_ground = ((clearance < self.cfg.terrain.terrace_clearance_m) & in_band & ~allowed)
+        return self.ground_check[family] & (on_ground.sum(-1) >= 2), on_ground
 
     def imagined_failure(self, predicted: TaskState, event_probability: Tensor) -> Tensor:
         """倾角与独立接触头概率并集；沟壑和梅花桩另并入掉坑失败。"""
@@ -491,7 +594,7 @@ class SdogReferenceTaskModel:
             pit, margin = self._pit_status(predicted)
             pit_probability = torch.where(pit, torch.sigmoid(-margin / self.cfg.reward.gap_pit_softness_m), 0.)
             failure = torch.where(pit, 1 - (1 - failure) * (1 - pit_probability), failure)
-        if self.obstacle_course and self.cfg.terrain.use_terrace_termination:
+        if self.obstacle_course and self.arrive_exit and self.cfg.terrain.use_terrace_termination:
             _, soft = self._terrace_contact(predicted.physical, predicted.context, soft=True)
             failure = 1 - (1 - failure) * (1 - soft)
         return failure

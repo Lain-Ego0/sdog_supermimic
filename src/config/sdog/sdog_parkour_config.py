@@ -36,6 +36,8 @@ class ParkourRewardScales:
     cheat = -1.0
     volume_points_penetration = -2.0
     straight_yaw_huber = -0.5
+    base_height_l2 = 0.0
+    course_success = 0.0
 
 
 def parkour_config(source: SdogCfg) -> SdogCfg:

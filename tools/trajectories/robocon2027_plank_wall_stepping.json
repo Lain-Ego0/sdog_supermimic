@@ -1,0 +1,108 @@
+{
+  "name": "plank_wall_stepping_full",
+  "start": [
+    -4.2,
+    2.0,
+    0.0
+  ],
+  "yaw": 0.0,
+  "legs": [
+    {
+      "name": "plank",
+      "checkpoint": "logs/supermimic/sdog_supermimic/robocon/2026-12-05_15-31-21_213123_robocon2027_course10_teacher3_cont/model_30000.pt",
+      "speed": 0.55,
+      "min_speed": 0.55,
+      "wz_cap": 0.3,
+      "strafe": false,
+      "tolerance": 0.3,
+      "waypoints": [
+        [
+          -4.2,
+          2.0
+        ],
+        [
+          -3.6,
+          2.0
+        ],
+        [
+          -2.6,
+          2.0
+        ],
+        [
+          -1.6,
+          2.0
+        ],
+        [
+          -0.6,
+          2.0
+        ]
+      ]
+    },
+    {
+      "name": "wall",
+      "checkpoint": "logs/supermimic/sdog_supermimic/robocon/2026-12-05_15-31-21_213123_robocon2027_course10_teacher3_cont/model_30000.pt",
+      "speed": 0.7,
+      "min_speed": 0.7,
+      "wz_cap": 0.3,
+      "strafe": false,
+      "tolerance": 0.35,
+      "waypoints": [
+        [
+          -0.6,
+          2.0
+        ],
+        [
+          0.3,
+          2.0
+        ],
+        [
+          1.0,
+          2.0
+        ],
+        [
+          1.9,
+          2.0
+        ],
+        [
+          2.55,
+          2.0
+        ]
+      ]
+    },
+    {
+      "name": "stepping",
+      "checkpoint": "logs/supermimic/sdog_supermimic/robocon/2026-12-05_13-29-46_437848_robocon2027_stepping_bi_cur4/model_12000.pt",
+      "speed": 0.45,
+      "min_speed": 0.45,
+      "wz_cap": 0.3,
+      "strafe": false,
+      "tolerance": 0.3,
+      "waypoints": [
+        [
+          2.55,
+          2.0
+        ],
+        [
+          3.2,
+          2.0
+        ],
+        [
+          4.2,
+          2.0
+        ],
+        [
+          5.2,
+          2.0
+        ],
+        [
+          6.3,
+          2.0
+        ],
+        [
+          6.7,
+          2.0
+        ]
+      ]
+    }
+  ]
+}
