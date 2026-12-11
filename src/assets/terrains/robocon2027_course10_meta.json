@@ -21,6 +21,3494 @@
     3.0,
     4.0
   ],
+  "families_by_row": [
+    {
+      "flat": {
+        "span": 0.0,
+        "goal_forward": 0.4,
+        "lane_half": 0.45,
+        "lateral_band": null,
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.0,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "flat",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": null
+      },
+      "frame": {
+        "span": 0.88,
+        "goal_forward": 1.28,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          1.3
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [
+          0.02,
+          0.44,
+          0.86
+        ],
+        "clearance": 0.55,
+        "top": 0.5900000000000001,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "frame",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.28,
+          4.0
+        ]
+      },
+      "wall": {
+        "span": 0.08,
+        "goal_forward": 0.6,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          0.6
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.1,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "wall",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          3.6,
+          4.0
+        ]
+      },
+      "gully": {
+        "span": 2.4200000000000004,
+        "goal_forward": 2.1200000000000006,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          2.4200000000000004
+        ],
+        "ground_band": [
+          0.1,
+          1.8
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.18,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "gully",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.120000000000001,
+          4.0
+        ]
+      },
+      "gully_ramp": {
+        "span": 0.494545935501832,
+        "goal_forward": 1.4,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -0.8,
+          1.2
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.18,
+        "spawn_z": 0.18,
+        "approach": [
+          0.3,
+          0.55
+        ],
+        "proxy": false,
+        "family": "gully_ramp",
+        "entry": [
+          3.0,
+          4.0,
+          0.18
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.4,
+          4.0
+        ]
+      },
+      "pit": {
+        "span": 2.025,
+        "goal_forward": 2.5,
+        "lane_half": 0.5,
+        "lateral_band": null,
+        "ground_band": [
+          0.1,
+          2.0
+        ],
+        "allow_rects": [
+          [
+            0.025,
+            1.975,
+            -0.5,
+            0.5
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.08,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "pit",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.5,
+          4.0
+        ]
+      },
+      "tires": {
+        "span": 2.2,
+        "goal_forward": 2.7,
+        "lane_half": 0.55,
+        "lateral_band": null,
+        "ground_band": [
+          0.05,
+          2.2
+        ],
+        "allow_rects": [
+          [
+            0.0,
+            2.2,
+            -0.55,
+            0.55
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.08,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "tires",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.7,
+          4.0
+        ]
+      },
+      "stepping": {
+        "span": 3.5,
+        "goal_forward": 3.9,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          3.9
+        ],
+        "ground_band": [
+          0.05,
+          3.5
+        ],
+        "allow_rects": [],
+        "blocks": [
+          [
+            1.05,
+            0.20000000000000018,
+            0.05,
+            0.3
+          ],
+          [
+            1.6,
+            0.20000000000000018,
+            0.05,
+            0.3
+          ],
+          [
+            2.1500000000000004,
+            0.20000000000000018,
+            0.05,
+            0.3
+          ],
+          [
+            1.35,
+            -0.20000000000000018,
+            0.05,
+            0.3
+          ],
+          [
+            1.9000000000000001,
+            -0.20000000000000018,
+            0.05,
+            0.3
+          ],
+          [
+            2.45,
+            -0.20000000000000018,
+            0.05,
+            0.3
+          ]
+        ],
+        "beams": [],
+        "clearance": null,
+        "top": 0.05,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "stepping",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.9,
+          4.0
+        ]
+      },
+      "plank": {
+        "span": 3.0,
+        "goal_forward": 3.4,
+        "lane_half": 0.5,
+        "lateral_band": [
+          -1.0,
+          3.4
+        ],
+        "ground_band": [
+          0.05,
+          3.0
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.05,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "plank",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.4,
+          4.0
+        ]
+      }
+    },
+    {
+      "flat": {
+        "span": 0.0,
+        "goal_forward": 0.4,
+        "lane_half": 0.45,
+        "lateral_band": null,
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.0,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "flat",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": null
+      },
+      "frame": {
+        "span": 0.88,
+        "goal_forward": 1.28,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          1.3
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [
+          0.02,
+          0.44,
+          0.86
+        ],
+        "clearance": 0.5175000000000001,
+        "top": 0.5575000000000001,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "frame",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.28,
+          4.0
+        ]
+      },
+      "wall": {
+        "span": 0.08,
+        "goal_forward": 0.6,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          0.6
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.125,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "wall",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          3.6,
+          4.0
+        ]
+      },
+      "gully": {
+        "span": 2.4425000000000003,
+        "goal_forward": 2.1425000000000005,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          2.4425000000000003
+        ],
+        "ground_band": [
+          0.1,
+          1.8
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.2025,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "gully",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.1425,
+          4.0
+        ]
+      },
+      "gully_ramp": {
+        "span": 0.556364177439561,
+        "goal_forward": 1.4,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -0.8,
+          1.2
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.20249999999999999,
+        "spawn_z": 0.20249999999999999,
+        "approach": [
+          0.3,
+          0.55
+        ],
+        "proxy": false,
+        "family": "gully_ramp",
+        "entry": [
+          3.0,
+          4.0,
+          0.20249999999999999
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.4,
+          4.0
+        ]
+      },
+      "pit": {
+        "span": 2.025,
+        "goal_forward": 2.5,
+        "lane_half": 0.5,
+        "lateral_band": null,
+        "ground_band": [
+          0.1,
+          2.0
+        ],
+        "allow_rects": [
+          [
+            0.025,
+            1.975,
+            -0.5,
+            0.5
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.08875,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "pit",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.5,
+          4.0
+        ]
+      },
+      "tires": {
+        "span": 2.2,
+        "goal_forward": 2.7,
+        "lane_half": 0.55,
+        "lateral_band": null,
+        "ground_band": [
+          0.05,
+          2.2
+        ],
+        "allow_rects": [
+          [
+            0.0,
+            2.2,
+            -0.55,
+            0.55
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.090625,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "tires",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.7,
+          4.0
+        ]
+      },
+      "stepping": {
+        "span": 3.4999999999999996,
+        "goal_forward": 3.8999999999999995,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          3.8999999999999995
+        ],
+        "ground_band": [
+          0.05,
+          3.4999999999999996
+        ],
+        "allow_rects": [],
+        "blocks": [
+          [
+            1.04375,
+            0.20000000000000018,
+            0.05625,
+            0.2875
+          ],
+          [
+            1.5999999999999999,
+            0.20000000000000018,
+            0.05625,
+            0.2875
+          ],
+          [
+            2.15625,
+            0.20000000000000018,
+            0.05625,
+            0.2875
+          ],
+          [
+            1.3437500000000002,
+            -0.20000000000000018,
+            0.05625,
+            0.2875
+          ],
+          [
+            1.9000000000000001,
+            -0.20000000000000018,
+            0.05625,
+            0.2875
+          ],
+          [
+            2.45625,
+            -0.20000000000000018,
+            0.05625,
+            0.2875
+          ]
+        ],
+        "beams": [],
+        "clearance": null,
+        "top": 0.05625,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "stepping",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.8999999999999995,
+          4.0
+        ]
+      },
+      "plank": {
+        "span": 3.0,
+        "goal_forward": 3.4,
+        "lane_half": 0.4625,
+        "lateral_band": [
+          -1.0,
+          3.4
+        ],
+        "ground_band": [
+          0.05,
+          3.0
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.05625,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "plank",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.4,
+          4.0
+        ]
+      }
+    },
+    {
+      "flat": {
+        "span": 0.0,
+        "goal_forward": 0.4,
+        "lane_half": 0.45,
+        "lateral_band": null,
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.0,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "flat",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": null
+      },
+      "frame": {
+        "span": 0.88,
+        "goal_forward": 1.28,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          1.3
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [
+          0.02,
+          0.44,
+          0.86
+        ],
+        "clearance": 0.48500000000000004,
+        "top": 0.525,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "frame",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.28,
+          4.0
+        ]
+      },
+      "wall": {
+        "span": 0.08,
+        "goal_forward": 0.6,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          0.6
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.15,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "wall",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          3.6,
+          4.0
+        ]
+      },
+      "gully": {
+        "span": 2.4650000000000003,
+        "goal_forward": 2.1650000000000005,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          2.4650000000000003
+        ],
+        "ground_band": [
+          0.1,
+          1.8
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.22499999999999998,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "gully",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.165000000000001,
+          4.0
+        ]
+      },
+      "gully_ramp": {
+        "span": 0.61818241937729,
+        "goal_forward": 1.4,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -0.8,
+          1.2
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.22499999999999998,
+        "spawn_z": 0.22499999999999998,
+        "approach": [
+          0.3,
+          0.55
+        ],
+        "proxy": false,
+        "family": "gully_ramp",
+        "entry": [
+          3.0,
+          4.0,
+          0.22499999999999998
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.4,
+          4.0
+        ]
+      },
+      "pit": {
+        "span": 2.025,
+        "goal_forward": 2.5,
+        "lane_half": 0.5,
+        "lateral_band": null,
+        "ground_band": [
+          0.1,
+          2.0
+        ],
+        "allow_rects": [
+          [
+            0.025,
+            1.975,
+            -0.5,
+            0.5
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.0975,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "pit",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.5,
+          4.0
+        ]
+      },
+      "tires": {
+        "span": 2.2,
+        "goal_forward": 2.7,
+        "lane_half": 0.55,
+        "lateral_band": null,
+        "ground_band": [
+          0.05,
+          2.2
+        ],
+        "allow_rects": [
+          [
+            0.0,
+            2.2,
+            -0.55,
+            0.55
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.10125,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "tires",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.7,
+          4.0
+        ]
+      },
+      "stepping": {
+        "span": 3.5000000000000004,
+        "goal_forward": 3.9000000000000004,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          3.9000000000000004
+        ],
+        "ground_band": [
+          0.05,
+          3.5000000000000004
+        ],
+        "allow_rects": [],
+        "blocks": [
+          [
+            1.0375,
+            0.20000000000000018,
+            0.0625,
+            0.275
+          ],
+          [
+            1.6,
+            0.20000000000000018,
+            0.0625,
+            0.275
+          ],
+          [
+            2.1625,
+            0.20000000000000018,
+            0.0625,
+            0.275
+          ],
+          [
+            1.3375000000000001,
+            -0.20000000000000018,
+            0.0625,
+            0.275
+          ],
+          [
+            1.9000000000000001,
+            -0.20000000000000018,
+            0.0625,
+            0.275
+          ],
+          [
+            2.4625000000000004,
+            -0.20000000000000018,
+            0.0625,
+            0.275
+          ]
+        ],
+        "beams": [],
+        "clearance": null,
+        "top": 0.0625,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "stepping",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.9,
+          4.0
+        ]
+      },
+      "plank": {
+        "span": 3.0,
+        "goal_forward": 3.4,
+        "lane_half": 0.425,
+        "lateral_band": [
+          -1.0,
+          3.4
+        ],
+        "ground_band": [
+          0.05,
+          3.0
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.0625,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "plank",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.4,
+          4.0
+        ]
+      }
+    },
+    {
+      "flat": {
+        "span": 0.0,
+        "goal_forward": 0.4,
+        "lane_half": 0.45,
+        "lateral_band": null,
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.0,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "flat",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": null
+      },
+      "frame": {
+        "span": 0.88,
+        "goal_forward": 1.28,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          1.3
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [
+          0.02,
+          0.44,
+          0.86
+        ],
+        "clearance": 0.4525,
+        "top": 0.4925,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "frame",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.28,
+          4.0
+        ]
+      },
+      "wall": {
+        "span": 0.08,
+        "goal_forward": 0.6,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          0.6
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.175,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "wall",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          3.6,
+          4.0
+        ]
+      },
+      "gully": {
+        "span": 2.4875000000000003,
+        "goal_forward": 2.1875000000000004,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          2.4875000000000003
+        ],
+        "ground_band": [
+          0.1,
+          1.8
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.24749999999999997,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "gully",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.1875,
+          4.0
+        ]
+      },
+      "gully_ramp": {
+        "span": 0.680000661315019,
+        "goal_forward": 1.4,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -0.8,
+          1.2
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.2475,
+        "spawn_z": 0.2475,
+        "approach": [
+          0.3,
+          0.55
+        ],
+        "proxy": false,
+        "family": "gully_ramp",
+        "entry": [
+          3.0,
+          4.0,
+          0.2475
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.4,
+          4.0
+        ]
+      },
+      "pit": {
+        "span": 2.025,
+        "goal_forward": 2.5,
+        "lane_half": 0.5,
+        "lateral_band": null,
+        "ground_band": [
+          0.1,
+          2.0
+        ],
+        "allow_rects": [
+          [
+            0.025,
+            1.975,
+            -0.5,
+            0.5
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.10625,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "pit",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.5,
+          4.0
+        ]
+      },
+      "tires": {
+        "span": 2.2,
+        "goal_forward": 2.7,
+        "lane_half": 0.55,
+        "lateral_band": null,
+        "ground_band": [
+          0.05,
+          2.2
+        ],
+        "allow_rects": [
+          [
+            0.0,
+            2.2,
+            -0.55,
+            0.55
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.111875,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "tires",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.7,
+          4.0
+        ]
+      },
+      "stepping": {
+        "span": 3.5000000000000004,
+        "goal_forward": 3.9000000000000004,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          3.9000000000000004
+        ],
+        "ground_band": [
+          0.05,
+          3.5000000000000004
+        ],
+        "allow_rects": [],
+        "blocks": [
+          [
+            1.03125,
+            0.20000000000000018,
+            0.06875,
+            0.2625
+          ],
+          [
+            1.6,
+            0.20000000000000018,
+            0.06875,
+            0.2625
+          ],
+          [
+            2.16875,
+            0.20000000000000018,
+            0.06875,
+            0.2625
+          ],
+          [
+            1.3312500000000003,
+            -0.20000000000000018,
+            0.06875,
+            0.2625
+          ],
+          [
+            1.9000000000000004,
+            -0.20000000000000018,
+            0.06875,
+            0.2625
+          ],
+          [
+            2.4687500000000004,
+            -0.20000000000000018,
+            0.06875,
+            0.2625
+          ]
+        ],
+        "beams": [],
+        "clearance": null,
+        "top": 0.06875,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "stepping",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.9,
+          4.0
+        ]
+      },
+      "plank": {
+        "span": 3.0,
+        "goal_forward": 3.4,
+        "lane_half": 0.3875,
+        "lateral_band": [
+          -1.0,
+          3.4
+        ],
+        "ground_band": [
+          0.05,
+          3.0
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.06875,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "plank",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.4,
+          4.0
+        ]
+      }
+    },
+    {
+      "flat": {
+        "span": 0.0,
+        "goal_forward": 0.4,
+        "lane_half": 0.45,
+        "lateral_band": null,
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.0,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "flat",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": null
+      },
+      "frame": {
+        "span": 0.88,
+        "goal_forward": 1.28,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          1.3
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [
+          0.02,
+          0.44,
+          0.86
+        ],
+        "clearance": 0.42000000000000004,
+        "top": 0.46,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "frame",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.28,
+          4.0
+        ]
+      },
+      "wall": {
+        "span": 0.08,
+        "goal_forward": 0.6,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          0.6
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.2,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "wall",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          3.6,
+          4.0
+        ]
+      },
+      "gully": {
+        "span": 2.5100000000000002,
+        "goal_forward": 2.2100000000000004,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          2.5100000000000002
+        ],
+        "ground_band": [
+          0.1,
+          1.8
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.27,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "gully",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.210000000000001,
+          4.0
+        ]
+      },
+      "gully_ramp": {
+        "span": 0.7418189032527481,
+        "goal_forward": 1.4,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -0.8,
+          1.2
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.27,
+        "spawn_z": 0.27,
+        "approach": [
+          0.3,
+          0.55
+        ],
+        "proxy": false,
+        "family": "gully_ramp",
+        "entry": [
+          3.0,
+          4.0,
+          0.27
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.4,
+          4.0
+        ]
+      },
+      "pit": {
+        "span": 2.025,
+        "goal_forward": 2.5,
+        "lane_half": 0.5,
+        "lateral_band": null,
+        "ground_band": [
+          0.1,
+          2.0
+        ],
+        "allow_rects": [
+          [
+            0.025,
+            1.975,
+            -0.5,
+            0.5
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.11499999999999999,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "pit",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.5,
+          4.0
+        ]
+      },
+      "tires": {
+        "span": 2.2,
+        "goal_forward": 2.7,
+        "lane_half": 0.55,
+        "lateral_band": null,
+        "ground_band": [
+          0.05,
+          2.2
+        ],
+        "allow_rects": [
+          [
+            0.0,
+            2.2,
+            -0.55,
+            0.55
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.1225,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "tires",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.7,
+          4.0
+        ]
+      },
+      "stepping": {
+        "span": 3.5,
+        "goal_forward": 3.9,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          3.9
+        ],
+        "ground_band": [
+          0.05,
+          3.5
+        ],
+        "allow_rects": [],
+        "blocks": [
+          [
+            1.025,
+            0.20000000000000018,
+            0.07500000000000001,
+            0.25
+          ],
+          [
+            1.5999999999999999,
+            0.20000000000000018,
+            0.07500000000000001,
+            0.25
+          ],
+          [
+            2.175,
+            0.20000000000000018,
+            0.07500000000000001,
+            0.25
+          ],
+          [
+            1.3250000000000002,
+            -0.20000000000000018,
+            0.07500000000000001,
+            0.25
+          ],
+          [
+            1.9000000000000001,
+            -0.20000000000000018,
+            0.07500000000000001,
+            0.25
+          ],
+          [
+            2.475,
+            -0.20000000000000018,
+            0.07500000000000001,
+            0.25
+          ]
+        ],
+        "beams": [],
+        "clearance": null,
+        "top": 0.07500000000000001,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "stepping",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.9,
+          4.0
+        ]
+      },
+      "plank": {
+        "span": 3.0,
+        "goal_forward": 3.4,
+        "lane_half": 0.35,
+        "lateral_band": [
+          -1.0,
+          3.4
+        ],
+        "ground_band": [
+          0.05,
+          3.0
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.07500000000000001,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "plank",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.4,
+          4.0
+        ]
+      }
+    },
+    {
+      "flat": {
+        "span": 0.0,
+        "goal_forward": 0.4,
+        "lane_half": 0.45,
+        "lateral_band": null,
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.0,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "flat",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": null
+      },
+      "frame": {
+        "span": 0.88,
+        "goal_forward": 1.28,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          1.3
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [
+          0.02,
+          0.44,
+          0.86
+        ],
+        "clearance": 0.3875,
+        "top": 0.4275,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "frame",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.28,
+          4.0
+        ]
+      },
+      "wall": {
+        "span": 0.08,
+        "goal_forward": 0.6,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          0.6
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.22499999999999998,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "wall",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          3.6,
+          4.0
+        ]
+      },
+      "gully": {
+        "span": 2.5325,
+        "goal_forward": 2.2325000000000004,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          2.5325
+        ],
+        "ground_band": [
+          0.1,
+          1.8
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.2925,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "gully",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.2325,
+          4.0
+        ]
+      },
+      "gully_ramp": {
+        "span": 0.803637145190477,
+        "goal_forward": 1.4,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -0.8,
+          1.2
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.2925,
+        "spawn_z": 0.2925,
+        "approach": [
+          0.3,
+          0.55
+        ],
+        "proxy": false,
+        "family": "gully_ramp",
+        "entry": [
+          3.0,
+          4.0,
+          0.2925
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.4,
+          4.0
+        ]
+      },
+      "pit": {
+        "span": 2.025,
+        "goal_forward": 2.5,
+        "lane_half": 0.5,
+        "lateral_band": null,
+        "ground_band": [
+          0.1,
+          2.0
+        ],
+        "allow_rects": [
+          [
+            0.025,
+            1.975,
+            -0.5,
+            0.5
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.12375,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "pit",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.5,
+          4.0
+        ]
+      },
+      "tires": {
+        "span": 2.2,
+        "goal_forward": 2.7,
+        "lane_half": 0.55,
+        "lateral_band": null,
+        "ground_band": [
+          0.05,
+          2.2
+        ],
+        "allow_rects": [
+          [
+            0.0,
+            2.2,
+            -0.55,
+            0.55
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.133125,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "tires",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.7,
+          4.0
+        ]
+      },
+      "stepping": {
+        "span": 3.5,
+        "goal_forward": 3.9,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          3.9
+        ],
+        "ground_band": [
+          0.05,
+          3.5
+        ],
+        "allow_rects": [],
+        "blocks": [
+          [
+            1.01875,
+            0.20000000000000018,
+            0.08125,
+            0.2375
+          ],
+          [
+            1.6,
+            0.20000000000000018,
+            0.08125,
+            0.2375
+          ],
+          [
+            2.1812500000000004,
+            0.20000000000000018,
+            0.08125,
+            0.2375
+          ],
+          [
+            1.31875,
+            -0.20000000000000018,
+            0.08125,
+            0.2375
+          ],
+          [
+            1.9000000000000001,
+            -0.20000000000000018,
+            0.08125,
+            0.2375
+          ],
+          [
+            2.48125,
+            -0.20000000000000018,
+            0.08125,
+            0.2375
+          ]
+        ],
+        "beams": [],
+        "clearance": null,
+        "top": 0.08125,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "stepping",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.9,
+          4.0
+        ]
+      },
+      "plank": {
+        "span": 3.0,
+        "goal_forward": 3.4,
+        "lane_half": 0.3125,
+        "lateral_band": [
+          -1.0,
+          3.4
+        ],
+        "ground_band": [
+          0.05,
+          3.0
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.08125,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "plank",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.4,
+          4.0
+        ]
+      }
+    },
+    {
+      "flat": {
+        "span": 0.0,
+        "goal_forward": 0.4,
+        "lane_half": 0.45,
+        "lateral_band": null,
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.0,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "flat",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": null
+      },
+      "frame": {
+        "span": 0.88,
+        "goal_forward": 1.28,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          1.3
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [
+          0.02,
+          0.44,
+          0.86
+        ],
+        "clearance": 0.355,
+        "top": 0.39499999999999996,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "frame",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.28,
+          4.0
+        ]
+      },
+      "wall": {
+        "span": 0.08,
+        "goal_forward": 0.6,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          0.6
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.25,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "wall",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          3.6,
+          4.0
+        ]
+      },
+      "gully": {
+        "span": 2.555,
+        "goal_forward": 2.2550000000000003,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          2.555
+        ],
+        "ground_band": [
+          0.1,
+          1.8
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.315,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "gully",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.255000000000001,
+          4.0
+        ]
+      },
+      "gully_ramp": {
+        "span": 0.865455387128206,
+        "goal_forward": 1.4,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -0.8,
+          1.2
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.315,
+        "spawn_z": 0.315,
+        "approach": [
+          0.3,
+          0.55
+        ],
+        "proxy": false,
+        "family": "gully_ramp",
+        "entry": [
+          3.0,
+          4.0,
+          0.315
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.4,
+          4.0
+        ]
+      },
+      "pit": {
+        "span": 2.025,
+        "goal_forward": 2.5,
+        "lane_half": 0.5,
+        "lateral_band": null,
+        "ground_band": [
+          0.1,
+          2.0
+        ],
+        "allow_rects": [
+          [
+            0.025,
+            1.975,
+            -0.5,
+            0.5
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.1325,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "pit",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.5,
+          4.0
+        ]
+      },
+      "tires": {
+        "span": 2.2,
+        "goal_forward": 2.7,
+        "lane_half": 0.55,
+        "lateral_band": null,
+        "ground_band": [
+          0.05,
+          2.2
+        ],
+        "allow_rects": [
+          [
+            0.0,
+            2.2,
+            -0.55,
+            0.55
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.14375,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "tires",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.7,
+          4.0
+        ]
+      },
+      "stepping": {
+        "span": 3.5,
+        "goal_forward": 3.9,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          3.9
+        ],
+        "ground_band": [
+          0.05,
+          3.5
+        ],
+        "allow_rects": [],
+        "blocks": [
+          [
+            1.0125,
+            0.20000000000000018,
+            0.08750000000000001,
+            0.225
+          ],
+          [
+            1.6,
+            0.20000000000000018,
+            0.08750000000000001,
+            0.225
+          ],
+          [
+            2.1875,
+            0.20000000000000018,
+            0.08750000000000001,
+            0.225
+          ],
+          [
+            1.3125000000000002,
+            -0.20000000000000018,
+            0.08750000000000001,
+            0.225
+          ],
+          [
+            1.9000000000000004,
+            -0.20000000000000018,
+            0.08750000000000001,
+            0.225
+          ],
+          [
+            2.4875000000000003,
+            -0.20000000000000018,
+            0.08750000000000001,
+            0.225
+          ]
+        ],
+        "beams": [],
+        "clearance": null,
+        "top": 0.08750000000000001,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "stepping",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.9,
+          4.0
+        ]
+      },
+      "plank": {
+        "span": 3.0,
+        "goal_forward": 3.4,
+        "lane_half": 0.275,
+        "lateral_band": [
+          -1.0,
+          3.4
+        ],
+        "ground_band": [
+          0.05,
+          3.0
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.08750000000000001,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "plank",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.4,
+          4.0
+        ]
+      }
+    },
+    {
+      "flat": {
+        "span": 0.0,
+        "goal_forward": 0.4,
+        "lane_half": 0.45,
+        "lateral_band": null,
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.0,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "flat",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": null
+      },
+      "frame": {
+        "span": 0.88,
+        "goal_forward": 1.28,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          1.3
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [
+          0.02,
+          0.44,
+          0.86
+        ],
+        "clearance": 0.3225,
+        "top": 0.3625,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "frame",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.28,
+          4.0
+        ]
+      },
+      "wall": {
+        "span": 0.08,
+        "goal_forward": 0.6,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          0.6
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.275,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "wall",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          3.6,
+          4.0
+        ]
+      },
+      "gully": {
+        "span": 2.5775,
+        "goal_forward": 2.2775000000000003,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          2.5775
+        ],
+        "ground_band": [
+          0.1,
+          1.8
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.33749999999999997,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "gully",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.2775,
+          4.0
+        ]
+      },
+      "gully_ramp": {
+        "span": 0.9272736290659351,
+        "goal_forward": 1.4,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -0.8,
+          1.2
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.3375,
+        "spawn_z": 0.3375,
+        "approach": [
+          0.3,
+          0.55
+        ],
+        "proxy": false,
+        "family": "gully_ramp",
+        "entry": [
+          3.0,
+          4.0,
+          0.3375
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.4,
+          4.0
+        ]
+      },
+      "pit": {
+        "span": 2.025,
+        "goal_forward": 2.5,
+        "lane_half": 0.5,
+        "lateral_band": null,
+        "ground_band": [
+          0.1,
+          2.0
+        ],
+        "allow_rects": [
+          [
+            0.025,
+            1.975,
+            -0.5,
+            0.5
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.14125,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "pit",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.5,
+          4.0
+        ]
+      },
+      "tires": {
+        "span": 2.2,
+        "goal_forward": 2.7,
+        "lane_half": 0.55,
+        "lateral_band": null,
+        "ground_band": [
+          0.05,
+          2.2
+        ],
+        "allow_rects": [
+          [
+            0.0,
+            2.2,
+            -0.55,
+            0.55
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.154375,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "tires",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.7,
+          4.0
+        ]
+      },
+      "stepping": {
+        "span": 3.5000000000000004,
+        "goal_forward": 3.9000000000000004,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          3.9000000000000004
+        ],
+        "ground_band": [
+          0.05,
+          3.5000000000000004
+        ],
+        "allow_rects": [],
+        "blocks": [
+          [
+            1.00625,
+            0.20000000000000018,
+            0.09375,
+            0.21250000000000002
+          ],
+          [
+            1.6,
+            0.20000000000000018,
+            0.09375,
+            0.21250000000000002
+          ],
+          [
+            2.19375,
+            0.20000000000000018,
+            0.09375,
+            0.21250000000000002
+          ],
+          [
+            1.3062500000000001,
+            -0.20000000000000018,
+            0.09375,
+            0.21250000000000002
+          ],
+          [
+            1.9000000000000001,
+            -0.20000000000000018,
+            0.09375,
+            0.21250000000000002
+          ],
+          [
+            2.4937500000000004,
+            -0.20000000000000018,
+            0.09375,
+            0.21250000000000002
+          ]
+        ],
+        "beams": [],
+        "clearance": null,
+        "top": 0.09375,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "stepping",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.9,
+          4.0
+        ]
+      },
+      "plank": {
+        "span": 3.0,
+        "goal_forward": 3.4,
+        "lane_half": 0.2375,
+        "lateral_band": [
+          -1.0,
+          3.4
+        ],
+        "ground_band": [
+          0.05,
+          3.0
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.09375,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "plank",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.4,
+          4.0
+        ]
+      }
+    },
+    {
+      "flat": {
+        "span": 0.0,
+        "goal_forward": 0.4,
+        "lane_half": 0.45,
+        "lateral_band": null,
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.0,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "flat",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": null
+      },
+      "frame": {
+        "span": 0.88,
+        "goal_forward": 1.28,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          1.3
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [
+          0.02,
+          0.44,
+          0.86
+        ],
+        "clearance": 0.29,
+        "top": 0.32999999999999996,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "frame",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.28,
+          4.0
+        ]
+      },
+      "wall": {
+        "span": 0.08,
+        "goal_forward": 0.6,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          0.6
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.3,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "wall",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          3.6,
+          4.0
+        ]
+      },
+      "gully": {
+        "span": 2.6,
+        "goal_forward": 2.3000000000000003,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          2.6
+        ],
+        "ground_band": [
+          0.1,
+          1.8
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.36,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "gully",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.300000000000001,
+          4.0
+        ]
+      },
+      "gully_ramp": {
+        "span": 0.989091871003664,
+        "goal_forward": 1.4,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -0.8,
+          1.2
+        ],
+        "ground_band": null,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.36,
+        "spawn_z": 0.36,
+        "approach": [
+          0.3,
+          0.55
+        ],
+        "proxy": false,
+        "family": "gully_ramp",
+        "entry": [
+          3.0,
+          4.0,
+          0.36
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          4.4,
+          4.0
+        ]
+      },
+      "pit": {
+        "span": 2.025,
+        "goal_forward": 2.5,
+        "lane_half": 0.5,
+        "lateral_band": null,
+        "ground_band": [
+          0.1,
+          2.0
+        ],
+        "allow_rects": [
+          [
+            0.025,
+            1.975,
+            -0.5,
+            0.5
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.15,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": true,
+        "family": "pit",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.5,
+          4.0
+        ]
+      },
+      "tires": {
+        "span": 2.2,
+        "goal_forward": 2.7,
+        "lane_half": 0.55,
+        "lateral_band": null,
+        "ground_band": [
+          0.05,
+          2.2
+        ],
+        "allow_rects": [
+          [
+            0.0,
+            2.2,
+            -0.55,
+            0.55
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.165,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "tires",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          5.7,
+          4.0
+        ]
+      },
+      "stepping": {
+        "span": 3.5000000000000004,
+        "goal_forward": 3.9000000000000004,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          3.9000000000000004
+        ],
+        "ground_band": [
+          0.05,
+          3.5000000000000004
+        ],
+        "allow_rects": [],
+        "blocks": [
+          [
+            1.0,
+            0.20000000000000018,
+            0.1,
+            0.2
+          ],
+          [
+            1.6,
+            0.20000000000000018,
+            0.1,
+            0.2
+          ],
+          [
+            2.2,
+            0.20000000000000018,
+            0.1,
+            0.2
+          ],
+          [
+            1.3000000000000003,
+            -0.20000000000000018,
+            0.1,
+            0.2
+          ],
+          [
+            1.9000000000000004,
+            -0.20000000000000018,
+            0.1,
+            0.2
+          ],
+          [
+            2.5000000000000004,
+            -0.20000000000000018,
+            0.1,
+            0.2
+          ]
+        ],
+        "beams": [],
+        "clearance": null,
+        "top": 0.1,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "stepping",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.9,
+          4.0
+        ]
+      },
+      "plank": {
+        "span": 3.0,
+        "goal_forward": 3.4,
+        "lane_half": 0.2,
+        "lateral_band": [
+          -1.0,
+          3.4
+        ],
+        "ground_band": [
+          0.05,
+          3.0
+        ],
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null,
+        "top": 0.1,
+        "spawn_z": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "proxy": false,
+        "family": "plank",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "ground_z": 0.0,
+        "goal": [
+          6.4,
+          4.0
+        ]
+      }
+    },
+    {
+      "flat": {
+        "family": "flat",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "span": 0.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "spawn_z": 0.0,
+        "lane_half": 0.45,
+        "lateral_band": null,
+        "ground_band": null,
+        "goal": null,
+        "goal_forward": 0.4,
+        "ground_z": 0.0,
+        "proxy": false,
+        "top": 0.0,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null
+      },
+      "frame": {
+        "family": "frame",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "span": 0.8799999999999994,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "spawn_z": 0.0,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          1.3
+        ],
+        "ground_band": null,
+        "goal": [
+          4.279999999999999,
+          4.0
+        ],
+        "goal_forward": 1.2799999999999994,
+        "ground_z": 0.0,
+        "proxy": false,
+        "top": 0.33,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [
+          0.020000000000000018,
+          0.43999999999999995,
+          0.8599999999999999
+        ],
+        "clearance": 0.29
+      },
+      "wall": {
+        "family": "wall",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "span": 0.08000000000000007,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "spawn_z": 0.0,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          0.6
+        ],
+        "ground_band": null,
+        "goal": [
+          3.6,
+          4.0
+        ],
+        "goal_forward": 0.6,
+        "ground_z": 0.0,
+        "proxy": false,
+        "top": 0.3,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null
+      },
+      "gully": {
+        "family": "gully",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "span": 2.6000000000000005,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "spawn_z": 0.0,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          2.6
+        ],
+        "ground_band": [
+          0.1,
+          1.8
+        ],
+        "goal": [
+          5.3,
+          4.0
+        ],
+        "goal_forward": 2.3,
+        "ground_z": 0.0,
+        "proxy": true,
+        "top": 0.36,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null
+      },
+      "gully_ramp": {
+        "family": "gully_ramp",
+        "entry": [
+          3.0,
+          4.0,
+          0.36
+        ],
+        "span": 0.9890004078458672,
+        "approach": [
+          0.3,
+          0.55
+        ],
+        "spawn_z": 0.36,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -0.8,
+          1.2
+        ],
+        "ground_band": null,
+        "goal": [
+          4.4,
+          4.0
+        ],
+        "goal_forward": 1.4,
+        "ground_z": 0.0,
+        "proxy": false,
+        "top": 0.36,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null
+      },
+      "pit": {
+        "family": "pit",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "span": 2.0088339594881353,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "spawn_z": 0.0,
+        "lane_half": 0.5,
+        "lateral_band": null,
+        "ground_band": [
+          0.1,
+          2.0
+        ],
+        "goal": [
+          5.5,
+          4.0
+        ],
+        "goal_forward": 2.5,
+        "ground_z": 0.0,
+        "proxy": true,
+        "top": 0.15,
+        "allow_rects": [
+          [
+            0.02499999999999991,
+            1.0,
+            -0.47500000000000053,
+            0.47499999999999964
+          ],
+          [
+            1.0,
+            1.9749999999999996,
+            -1.4874999999999998,
+            0.47499999999999964
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null
+      },
+      "tires": {
+        "family": "tires",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "span": 2.1999999999999993,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "spawn_z": 0.0,
+        "lane_half": 0.55,
+        "lateral_band": null,
+        "ground_band": [
+          0.05,
+          2.2
+        ],
+        "goal": [
+          5.7,
+          4.0
+        ],
+        "goal_forward": 2.7,
+        "ground_z": 0.0,
+        "proxy": false,
+        "top": 0.165,
+        "allow_rects": [
+          [
+            0.0,
+            2.2,
+            -0.5499999999999998,
+            0.5499999999999998
+          ]
+        ],
+        "blocks": [],
+        "beams": [],
+        "clearance": null
+      },
+      "stepping": {
+        "family": "stepping",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "span": 3.499999999999999,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "spawn_z": 0.0,
+        "lane_half": 0.45,
+        "lateral_band": [
+          -1.0,
+          3.9
+        ],
+        "ground_band": [
+          0.05,
+          3.5
+        ],
+        "goal": [
+          6.9,
+          4.0
+        ],
+        "goal_forward": 3.9,
+        "ground_z": 0.0,
+        "proxy": false,
+        "top": 0.1,
+        "allow_rects": [],
+        "blocks": [
+          [
+            1.0,
+            0.20000000000000018,
+            0.1,
+            0.20000000000000107
+          ],
+          [
+            1.5999999999999988,
+            0.20000000000000018,
+            0.1,
+            0.1999999999999993
+          ],
+          [
+            2.2,
+            0.20000000000000018,
+            0.1,
+            0.1999999999999993
+          ],
+          [
+            1.2999999999999998,
+            -0.19999999999999973,
+            0.1,
+            0.1999999999999993
+          ],
+          [
+            1.8999999999999995,
+            -0.19999999999999973,
+            0.1,
+            0.1999999999999993
+          ],
+          [
+            2.500000000000001,
+            -0.19999999999999973,
+            0.1,
+            0.1999999999999993
+          ]
+        ],
+        "beams": [],
+        "clearance": null
+      },
+      "plank": {
+        "family": "plank",
+        "entry": [
+          3.0,
+          4.0,
+          0.0
+        ],
+        "span": 3.0,
+        "approach": [
+          0.3,
+          3.0
+        ],
+        "spawn_z": 0.0,
+        "lane_half": 0.2,
+        "lateral_band": [
+          -1.0,
+          3.4
+        ],
+        "ground_band": [
+          0.05,
+          3.0
+        ],
+        "goal": [
+          6.4,
+          4.0
+        ],
+        "goal_forward": 3.4,
+        "ground_z": 0.0,
+        "proxy": false,
+        "top": 0.1,
+        "allow_rects": [],
+        "blocks": [],
+        "beams": [],
+        "clearance": null
+      }
+    }
+  ],
   "families": {
     "flat": {
       "family": "flat",
@@ -40,8 +3528,13 @@
       "ground_band": null,
       "goal": null,
       "goal_forward": 0.4,
+      "ground_z": 0.0,
+      "proxy": false,
+      "top": 0.0,
       "allow_rects": [],
-      "blocks": []
+      "blocks": [],
+      "beams": [],
+      "clearance": null
     },
     "frame": {
       "family": "frame",
@@ -67,6 +3560,9 @@
         4.0
       ],
       "goal_forward": 1.2799999999999994,
+      "ground_z": 0.0,
+      "proxy": false,
+      "top": 0.33,
       "allow_rects": [],
       "blocks": [],
       "beams": [
@@ -100,8 +3596,13 @@
         4.0
       ],
       "goal_forward": 0.6,
+      "ground_z": 0.0,
+      "proxy": false,
+      "top": 0.3,
       "allow_rects": [],
-      "blocks": []
+      "blocks": [],
+      "beams": [],
+      "clearance": null
     },
     "gully": {
       "family": "gully",
@@ -130,9 +3631,13 @@
         4.0
       ],
       "goal_forward": 2.3,
+      "ground_z": 0.0,
+      "proxy": true,
+      "top": 0.36,
       "allow_rects": [],
       "blocks": [],
-      "top": 0.36
+      "beams": [],
+      "clearance": null
     },
     "gully_ramp": {
       "family": "gully_ramp",
@@ -158,8 +3663,13 @@
         4.0
       ],
       "goal_forward": 1.4,
+      "ground_z": 0.0,
+      "proxy": false,
+      "top": 0.36,
       "allow_rects": [],
-      "blocks": []
+      "blocks": [],
+      "beams": [],
+      "clearance": null
     },
     "pit": {
       "family": "pit",
@@ -185,6 +3695,9 @@
         4.0
       ],
       "goal_forward": 2.5,
+      "ground_z": 0.0,
+      "proxy": true,
+      "top": 0.15,
       "allow_rects": [
         [
           0.02499999999999991,
@@ -199,7 +3712,9 @@
           0.47499999999999964
         ]
       ],
-      "blocks": []
+      "blocks": [],
+      "beams": [],
+      "clearance": null
     },
     "tires": {
       "family": "tires",
@@ -225,6 +3740,9 @@
         4.0
       ],
       "goal_forward": 2.7,
+      "ground_z": 0.0,
+      "proxy": false,
+      "top": 0.165,
       "allow_rects": [
         [
           0.0,
@@ -233,7 +3751,9 @@
           0.5499999999999998
         ]
       ],
-      "blocks": []
+      "blocks": [],
+      "beams": [],
+      "clearance": null
     },
     "stepping": {
       "family": "stepping",
@@ -262,39 +3782,50 @@
         4.0
       ],
       "goal_forward": 3.9,
+      "ground_z": 0.0,
+      "proxy": false,
+      "top": 0.1,
       "allow_rects": [],
       "blocks": [
         [
           1.0,
           0.20000000000000018,
-          0.1
+          0.1,
+          0.20000000000000107
         ],
         [
           1.5999999999999988,
           0.20000000000000018,
-          0.1
+          0.1,
+          0.1999999999999993
         ],
         [
           2.2,
           0.20000000000000018,
-          0.1
+          0.1,
+          0.1999999999999993
         ],
         [
           1.2999999999999998,
           -0.19999999999999973,
-          0.1
+          0.1,
+          0.1999999999999993
         ],
         [
           1.8999999999999995,
           -0.19999999999999973,
-          0.1
+          0.1,
+          0.1999999999999993
         ],
         [
           2.500000000000001,
           -0.19999999999999973,
-          0.1
+          0.1,
+          0.1999999999999993
         ]
-      ]
+      ],
+      "beams": [],
+      "clearance": null
     },
     "plank": {
       "family": "plank",
@@ -323,8 +3854,13 @@
         4.0
       ],
       "goal_forward": 3.4,
+      "ground_z": 0.0,
+      "proxy": false,
+      "top": 0.1,
       "allow_rects": [],
-      "blocks": []
+      "blocks": [],
+      "beams": [],
+      "clearance": null
     }
   }
 }

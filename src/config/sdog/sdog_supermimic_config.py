@@ -229,7 +229,7 @@ class SdogCfg(BaseConfig):
         course_meta_path = ""
         # 规则"入口→出口"：到达出口目标即成功终止并给一次奖励。
         arrive_exit = False
-        # 已由逐族 meta 的 approach 取代；保留字段只为读取旧训练快照。
+        # 旧训练快照读取用；新代码只读逐族 meta 的 approach。
         approach_range = (0.3, 3.0)
         field_resolution_m = 0.02
         field_half_m = 6.5

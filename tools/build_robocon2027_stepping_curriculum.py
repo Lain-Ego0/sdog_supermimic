@@ -24,7 +24,7 @@ from src.config.sdog.robocon2027_obstacles import build_obstacle
 from tools.robocon2027_terrain.course import ENTRY_X, ENTRY_Y, PATCH_SIZE
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-COURSE_META = PROJECT_ROOT / "src/assets/terrains/robocon2027_course_meta.json"
+COURSE_META = PROJECT_ROOT / "src/assets/terrains/robocon2027_course10_meta.json"
 OUTPUT = PROJECT_ROOT / "src/assets/terrains/robocon2027_stepping_curriculum.npz"
 META_OUTPUT = OUTPUT.with_name(OUTPUT.stem + "_meta.json")
 ROWS = 10
@@ -103,9 +103,31 @@ def main() -> None:
             # 反向列：入口相对block坐标按 180° 旋转镜像（前向距离取 span 余量、横向取反）。
             span = stepping["span"]
             meta["families"][name] = {**stepping, "family": name,
-                                      "blocks": [[span - forward, -lateral, top]
-                                                 for forward, lateral, top in stepping["blocks"]]}
-    np.savez_compressed(OUTPUT, **build())
+                                      "blocks": [[span - forward, -lateral, top, size]
+                                                 for forward, lateral, top, size in stepping["blocks"]]}
+    data = build()
+    # 逐行 meta：块尺寸/顶面必须随难度变化，不能把第 9 行规则值复制到所有行。
+    rows_meta = []
+    for row in range(ROWS):
+        current = {}
+        for column, name in enumerate(COLUMNS):
+            item = {**meta["families"][name], "entry": [ENTRY_X, ENTRY_Y, 0.0], "spawn_z": 0.0,
+                    "ground_z": 0.0, "proxy": False, "beams": [], "clearance": None}
+            boxes = data[f"r{row}c{column}"][:, :6]
+            item["top"] = float(max((box[5] for box in boxes), default=0.0))
+            if name in ("stepping", "stepping_w"):
+                blocks = []
+                for x0, y0, x1, y1, bottom, top in boxes:
+                    if top <= 0.001 or (x1 - x0) >= 0.5:
+                        continue
+                    blocks.append([(x0 + x1) / 2 - ENTRY_X, (y0 + y1) / 2 - ENTRY_Y, top, x1 - x0])
+                item["blocks"] = sorted(blocks, key=lambda block: (round(block[0], 6), round(block[1], 6)))
+            current[name] = item
+        rows_meta.append(current)
+    meta["rows"] = ROWS
+    meta["families_by_row"] = rows_meta
+    meta["families"] = rows_meta[-1]
+    np.savez_compressed(OUTPUT, **data)
     META_OUTPUT.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"wrote {OUTPUT} and {META_OUTPUT}", flush=True)
 

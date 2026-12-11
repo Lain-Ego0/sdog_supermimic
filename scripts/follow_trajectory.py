@@ -30,6 +30,7 @@ if __package__ in {None, ""}:
 from record_common import concat, overlay
 from trajectory import (TrajectorySegment, WaypointController, auto_route, load_route, load_skills,
                         load_trajectory)
+from src.tasks.locomotion.sdog_supermimic.mdp.course_rules import GROUND_CLEARANCE_M
 from src.tasks.locomotion.sdog_supermimic.mdp.state_spec import FOOT_NAMES
 from src.tasks.locomotion.sdog_supermimic.rl.checkpoints import checkpoint_actor, load_playback_source
 from src.tasks.locomotion.sdog_supermimic.rl.transition_adapter import SdogTransitionAdapter
@@ -92,7 +93,7 @@ class RuleJudge:
         if rule["ground"]:
             feet_along = foot_xyz[..., axis]
             feet_in_band = (feet_along >= low) & (feet_along <= high)
-            self.ground |= inside & ((foot_xyz[..., 2] < 0.045) & feet_in_band).sum(-1).ge(2)
+            self.ground |= inside & ((foot_xyz[..., 2] < GROUND_CLEARANCE_M) & feet_in_band).sum(-1).ge(2)
         for index, disc in enumerate(rule["discs"] if "discs" in rule else ()):
             point = torch.tensor(disc, device=self.device)
             self.discs[:, index] |= (base_xy - point).norm(dim=-1) < 0.35

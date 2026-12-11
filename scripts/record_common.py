@@ -45,14 +45,24 @@ def concat(clips: list[Path], output: Path) -> None:
     listing.unlink()
 
 
-def fix_terrain(adapter, family_id: int, level: int) -> None:
-    """把全部播放大厅固定在指定地形族与等级，沿用评估脚本的出生原点。"""
+def fix_terrain(adapter, family_id: int, level: int, approach: float = 0.0) -> None:
+    """固定地形族/等级与入口前助跑；出生 z 按出生点局部地表取值。"""
     def fixed(ids):
         curriculum = adapter.terrain_curriculum
         curriculum.family_ids[ids] = family_id
         curriculum.levels[ids] = level
         terrain = adapter.raw_env.scene.terrain
-        terrain.env_origins[ids] = curriculum.origins(ids)
+        entry = curriculum.origins(ids)
+        spawn = entry.clone()
+        if approach != 0.0:
+            spawn[:, 0] -= approach
+            spawn[:, 2] = adapter.surface.height(spawn[:, :2])
+            adapter.approach[ids] = approach
+            adapter.spawn_offset[ids, 0] = approach
+            adapter.spawn_offset[ids, 2] = entry[:, 2] - spawn[:, 2]
+        else:
+            adapter.spawn_offset[ids] = 0
+        terrain.env_origins[ids] = spawn
         terrain.terrain_levels[ids] = level + adapter.map.row_offset
         terrain.terrain_types[ids] = family_id + adapter.map.rings
 

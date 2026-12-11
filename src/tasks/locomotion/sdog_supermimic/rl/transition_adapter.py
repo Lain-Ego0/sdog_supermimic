@@ -21,7 +21,7 @@ from ..sdog_supermimic_env_cfg import make_sdog_supermimic_env_cfg
 from ..mdp.curriculums import CommandCurriculum, TerrainCurriculum
 from ..mdp.families import terrain_families
 from ..mdp.state_spec import (
-    CONTEXT_DYNAMICS, CONTEXT_ENCODER_BIAS, CONTEXT_FRICTION, CONTEXT_TERRAIN_FAMILY,
+    CONTEXT_DYNAMICS, CONTEXT_ENCODER_BIAS, CONTEXT_FRICTION, CONTEXT_TERRAIN_FAMILY, CONTEXT_TERRAIN_ROW,
     CONTEXT_EXTEROCEPTIVE_MASK, CONTEXT_ORIGIN, CONTEXT_RANGES, CONTEXT_ZERO_PROBABILITY,
     COMMAND_OVERRIDE,
 )
@@ -152,14 +152,20 @@ class SdogTransitionAdapter:
         self.terrain_curriculum.sample(ids)
         origins = self.terrain_curriculum.origins(ids)
         if self.cfg.terrain.arrive_exit:
-            # 进入随机化：出生点沿进入方向后移，覆盖完整地图 1~2 m 的障碍间距。
+            # 进入随机化：出生点沿进入方向后移，覆盖地图上不同的障碍间距。
             family = self.column_family_ids[self.terrain_curriculum.family_ids[ids]]
-            self.approach[ids] = (self.task.approach_low[family]
+            row = self.terrain_curriculum.levels[ids]
+            self.approach[ids] = (self.task.rules.approach_low[row, family]
                                   + torch.rand(ids.numel(), device=self.device)
-                                  * (self.task.approach_high[family] - self.task.approach_low[family]))
+                                  * (self.task.rules.approach_high[row, family] - self.task.rules.approach_low[row, family]))
             origins = origins.clone()
+            entry_z = origins[:, 2].clone()
             origins[:, 0] -= self.approach[ids]
+            # 出生 z 取出生点局部地表；入口 z 只用于判据原点，不能直接当出生高度。
+            spawn_z = self.surface.height(origins[:, :2])
+            origins[:, 2] = spawn_z
             self.spawn_offset[ids, 0] = self.approach[ids]
+            self.spawn_offset[ids, 2] = entry_z - spawn_z
         terrain.env_origins[ids] = origins
         # 同步原生可视化元数据，课程计算仍只有当前adapter这一处。
         terrain.terrain_levels[ids] = self.terrain_curriculum.levels[ids] + self.map.row_offset
@@ -185,6 +191,7 @@ class SdogTransitionAdapter:
         context[:, CONTEXT_EXTEROCEPTIVE_MASK] = (enabled | ~eligible).float()
         if self.cfg.terrain.mode in ("parkour", "robocon"):
             context[:, CONTEXT_TERRAIN_FAMILY] = self.column_family_ids[self.terrain_curriculum.family_ids[ids]]
+            context[:, CONTEXT_TERRAIN_ROW] = self.terrain_curriculum.levels[ids]
         context[:, CONTEXT_DYNAMICS] = self.task.dynamics_context(ids)
         return context
 
@@ -249,6 +256,9 @@ class SdogTransitionAdapter:
                        exteroceptive_fraction=self.task.actor_mask(before).mean(),
                        base_height=self.task.physical_features(final)[:, 0].mean(),
                        course_success_rate=success.float().mean(),
+                       course_success_short=(success & (self.approach < 1.0)).float().mean(),
+                       course_success_mid=(success & (self.approach >= 1.0) & (self.approach < 2.0)).float().mean(),
+                       course_success_long=(success & (self.approach >= 2.0)).float().mean(),
                        course_approach=self.approach.mean(),
                        fast_yaw=(final.physical[:, ANGULAR_BODY][:, 2].abs() > 3.0).float().mean())
         return final, reward, terminated, truncated, success, metrics

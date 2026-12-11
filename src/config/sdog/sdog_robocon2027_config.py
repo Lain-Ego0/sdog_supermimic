@@ -3,12 +3,9 @@
 
 from math import pi
 
-from .robocon2027_obstacles import FORWARD_RANGES
+from .robocon2027_obstacles import COURSE_FAMILIES, FORWARD_RANGES
 from .sdog_parkour_config import ParkourRewardScales
 from .sdog_supermimic_config import SdogCfg
-
-# 与 tools/build_robocon2027_course.py 的默认列顺序一致（规则尺寸、单行）。
-COURSE_FAMILIES = ("flat", "frame", "wall", "gully", "gully_ramp", "pit", "tires", "stepping", "plank")
 
 
 def robocon2027_config(source: SdogCfg) -> SdogCfg:

@@ -16,14 +16,14 @@ import math
 
 import numpy as np
 
+from src.config.sdog.robocon2027_obstacles import COURSE_FAMILIES
+
 from .field import LOCAL_OFFSET, build_field
 
 PATCH_SIZE = (8.0, 8.0)
 ENTRY_X, ENTRY_Y = 3.0, 4.0
 FLOOR_BOTTOM = -0.4
 ENTRY = (ENTRY_X, ENTRY_Y, 0.0)
-# 主课程列顺序与族名；stepping_w 为反向梅花桩，只用于双向技能资产。
-COURSE_FAMILIES = ("flat", "frame", "wall", "gully", "gully_ramp", "pit", "tires", "stepping", "plank")
 
 
 @dataclass(frozen=True)
@@ -191,8 +191,13 @@ def build_course_patch(spec: CourseSpec, field_patch) -> CoursePatch:
         "ground_band": list(spec.ground_band) if spec.ground_band is not None else None,
         "goal": goal,
         "goal_forward": float(goal_forward),
+        "ground_z": 0.0,
+        "proxy": spec.name in ("gully", "pit"),
+        "top": float(max([box[5] for box in patch.boxes] + [float(prism[:, 2].max()) for prism in patch.prisms])),
         "allow_rects": [],
         "blocks": [],
+        "beams": [],
+        "clearance": None,
     }
     for x0, x1, y0, y1 in spec.allow_rects:
         corners = patch._local(np.asarray([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]))
@@ -205,7 +210,8 @@ def build_course_patch(spec: CourseSpec, field_patch) -> CoursePatch:
         for value in boxes:
             x0, y0, x1, y1, _, top = _world_box(value)
             center = patch._local(np.asarray([[(x0 + x1) / 2, (y0 + y1) / 2]]))[0]
-            blocks.append([float(center[0] - ENTRY_X), float(center[1] - ENTRY_Y), float(top)])
+            blocks.append([float(center[0] - ENTRY_X), float(center[1] - ENTRY_Y), float(top),
+                           float(x1 - x0)])
         meta["blocks"] = blocks
     if spec.name == "frame":
         boxes, _ = _collect(field_patch, ("limit_frame",))

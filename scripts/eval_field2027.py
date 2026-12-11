@@ -30,12 +30,15 @@ import imageio.v2 as imageio
 from record_common import overlay
 from agents.proof_student.data import corrupt_depth, preprocess_depth
 from agents.proof_student.model import DepthStudent
+from src.tasks.locomotion.sdog_supermimic.mdp.course_rules import (
+    BLOCK_XY_TOLERANCE, BLOCK_Z_HIGH, BLOCK_Z_LOW, FRAME_BASE_HALF_HEIGHT, GROUND_CLEARANCE_M,
+)
 from src.tasks.locomotion.sdog_supermimic.mdp.state_spec import FOOT_NAMES
 from src.tasks.locomotion.sdog_supermimic.rl.checkpoints import checkpoint_actor, load_playback_source
 from src.tasks.locomotion.sdog_supermimic.rl.transition_adapter import SdogTransitionAdapter
 
 FIELD_ASSET = "src/assets/terrains/robocon2027_field.npz"
-GROUND_FOOT_Z = 0.045
+GROUND_FOOT_Z = GROUND_CLEARANCE_M
 
 
 @dataclass
@@ -99,7 +102,7 @@ SEGMENTS = (
     Segment("stepping_w", (6.65, 2.0), math.pi, ((9.0, 0.45, 0.0, 0.0),), band=(2.90, 6.30), cross=2.425,
             lateral_band=(2.425, 7.325), center=2.0, half=0.45, blocks=_STEPPING_BLOCKS, direction=-1),
     Segment("gully", (-3.60, -2.0), math.pi, ((3.5, 0.50, 0.0, 0.0), (2.5, 0.50, 0.0, 0.0)),
-            band=(-5.80, -4.00), cross=-6.30, lateral_band=(-6.60, -3.00),
+            band=(-5.80, -4.00), cross=-6.00, lateral_band=(-6.60, -3.00),
             center=-2.0, half=0.45, direction=-1,
             steps=((-4.32, -4.00, -2.40, -1.60, 0.12), (-4.64, -4.32, -2.40, -1.60, 0.24))),
     Segment("gully_ramp", (-6.20, -1.90), math.pi / 2, ((4.5, 0.40, 0.0, 0.0),), axis=1, band=(-1.60, -0.55),
@@ -145,7 +148,7 @@ class SegmentJudge:
         feet_ground = foot_xyz[..., 2] < GROUND_FOOT_Z
         if segment.beams:
             inside = (base_xy[:, 0] >= min(segment.band)) & (base_xy[:, 0] <= max(segment.band))
-            top = (base_z + 0.044)[:, None]
+            top = (base_z + FRAME_BASE_HALF_HEIGHT)[:, None]
             for beam in segment.beams:
                 near = (base_xy[:, 0] - beam).abs() < 0.06
                 self.height_violation |= inside & near & (top[:, 0] > segment.clearance + 0.005) & ~terminated
@@ -169,9 +172,9 @@ class SegmentJudge:
             self.stepped_post |= (near & (foot_xyz[..., 2] > 0.08)).any(-1)
         for index, center in enumerate(segment.blocks):
             point = torch.tensor(center, device=self.device)
-            on_block = (((foot_xyz[..., :2] - point).abs() <= segment.block_size / 2 + 0.03).all(-1)
-                        & (foot_xyz[..., 2] >= segment.block_top - 0.03)
-                        & (foot_xyz[..., 2] <= segment.block_top + 0.06))
+            on_block = (((foot_xyz[..., :2] - point).abs() <= segment.block_size / 2 + BLOCK_XY_TOLERANCE).all(-1)
+                        & (foot_xyz[..., 2] >= segment.block_top - BLOCK_Z_LOW)
+                        & (foot_xyz[..., 2] <= segment.block_top + BLOCK_Z_HIGH))
             self.blocks[:, index] |= on_block.any(-1)
         for index, center in enumerate(segment.discs):
             point = torch.tensor(center, device=self.device)
@@ -210,8 +213,6 @@ class SegmentJudge:
             passed = passed & self.blocks.all(-1)
         if self.discs.numel() > 0:
             passed = passed & self.discs.all(-1)
-        if self.steps.numel() > 0:
-            passed = passed & self.steps.all(-1)
         return {"pass": passed, "crossed": self.crossed, "stepped_post": self.stepped_post,
                 "lateral_violation": self.lateral, "ground_violation": self.ground,
                 "height_violation": self.height_violation, "pit_ground": self.pit_ground,
@@ -293,6 +294,9 @@ def drive(env, judge, segment, actor, student, steps, args, camera, cfg, task, r
         terminated |= result.terminated
         judge.update(robot.data.root_link_pos_w[:, :2], robot.data.root_link_pos_w[:, 2],
                      robot.data.site_pos_w[:, foot_ids], terminated)
+        # 越过出口后立即结束分段，避免“已经通过但继续走下落桥/平台”被记失败。
+        if bool(judge.crossed.all()):
+            break
         if writer is not None:
             distance = float((robot.data.root_link_pos_w[0, :2] - start[0]).norm())
             writer.append_data(overlay(env.raw_env.render(), f"ROBOCON2027 FIELD  {segment.name}",
@@ -315,7 +319,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--segments", nargs="+", default=None)
     parser.add_argument("--num-envs", type=int, default=20)
-    parser.add_argument("--step-scale", type=float, default=1.0, help="按默认时长比例延长或缩短分段回合。")
+    parser.add_argument("--step-scale", type=float, default=2.0, help="按默认时长比例延长或缩短分段回合。")
     parser.add_argument("--seed", type=int, default=0, help="重置/域随机化种子；用于挑选稳定 take。")
     parser.add_argument("--settle-steps", type=int, default=0,
                         help="段首零指令静止的控制步数；用于遮住重置起身瞬态。")

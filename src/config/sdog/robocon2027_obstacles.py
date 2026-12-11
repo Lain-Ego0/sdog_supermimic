@@ -1,12 +1,8 @@
 # Copyright (c) 2026-2027 zh
 """
 内容：
-    声明 ROBOCON2027 障碍课程的程序化地块几何、难度课程与规则尺寸。
-    尺寸以《2027 年足式机器人挑战赛 V2.0》表 1 为准；主训练地形改由地图 XML 生成
-    （tools/build_robocon2027_course.py），本模块保留作规则尺寸断言与历史资产构建。
-
-用法：
-    地形资产由 tools/build_robocon2027_terrain.py 构建；评估侧读取 build_obstacle 的元数据判定通过。
+    声明 ROBOCON2027 的族名/速度/标签常量，并保留旧单族技能资产所需的程序化几何。
+    主训练地形由地图 XML 生成（tools/build_robocon2027_course.py）；本模块不再是训练地形来源。
 """
 
 from __future__ import annotations
@@ -23,6 +19,8 @@ FLOOR_BOTTOM = -0.4
 
 # 训练资产的地形族顺序；列号即族号，评估与课程表都按该顺序。
 FAMILIES = ("flat", "frame", "wall", "gully", "pit", "tires", "stepping", "plank")
+# 当前 10 行主课程的列顺序；构建器、配置与测试共用这一份。
+COURSE_FAMILIES = ("flat", "frame", "wall", "gully", "gully_ramp", "pit", "tires", "stepping", "plank")
 
 # 逐族前向速度命令（m/s）；越障族按难度给定保守区间。
 FORWARD_RANGES = {
@@ -306,48 +304,3 @@ def build_obstacle(name: str, difficulty: float, mirror: bool = False) -> Patch:
         patch.mirror_x()
     patch.box(0.0, 0.0, PATCH_SIZE[0], PATCH_SIZE[1], FLOOR_BOTTOM, 0.0)
     return patch
-
-
-def verify_rules() -> None:
-    """断言第 9 行（d=1）几何等于规则尺寸，防止课程终点偏离规则书。"""
-    tolerance = 1e-9
-
-    def close(value, expected, name):
-        if abs(value - expected) > tolerance:
-            raise AssertionError(f"{name}: {value:.6f} != {expected:.6f}")
-
-    frame = build_obstacle("frame", 1.0).meta
-    close(frame["clearance"], 0.29, "frame clearance")
-    close(frame["inner"][0], 0.8, "frame inner width")
-    close(frame["inner"][1], 0.8, "frame inner length")
-    close(frame["beam_top"], 0.33, "frame beam top")
-    wall = build_obstacle("wall", 1.0).meta
-    close(wall["top"], 0.30, "wall height")
-    gully = build_obstacle("gully", 1.0).meta
-    close(gully["top"], 0.36, "gully platform")
-    close(gully["gap"][1] - gully["gap"][0], 0.36, "gully gap")
-    close(gully["steps"][0][2], 0.12, "gully step")
-    close(gully["steps"][0][1] - gully["steps"][0][0], 0.32, "gully tread")
-    close(gully["ramp_deg"], 20.0, "gully ramp degrees")
-    pit = build_obstacle("pit", 1.0).meta
-    close(pit["fence"], 0.15, "pit fence")
-    close(pit["lane_y"][1] - pit["lane_y"][0], 1.0, "pit short side")
-    close(pit["pit"][1] - pit["pit"][0], 2.0, "pit long side")
-    tires = build_obstacle("tires", 1.0).meta
-    close(tires["top"], 0.165, "tire height")
-    close(tires["inner"], 0.165, "tire inner radius")
-    close(tires["rect"][2] - tires["rect"][0], 2.2, "tire four-tire span")
-    close(tires["rect"][3] - tires["rect"][1], 1.1, "tire two-row span")
-    stepping = build_obstacle("stepping", 1.0).meta
-    close(stepping["blocks"][0][2], 0.10, "stepping block height")
-    close(stepping["top"], 0.10, "stepping platform height")
-    close(stepping["platform_a"][1], 3.6, "stepping entry platform edge")
-    close(stepping["blocks"][0][0] - 0.1 - stepping["platform_a"][1], 0.1, "stepping first block gap (row A)")
-    row_b_first = next(cx for cx, cy, _ in stepping["blocks"] if cy > 4.0)
-    close(row_b_first - 0.1 - stepping["platform_a"][1], 0.4, "stepping first block gap (row B)")
-    close(stepping["platform_b"][0] - max(cx + 0.1 for cx, _, _ in stepping["blocks"]), 0.1,
-          "stepping exit gap")
-    plank = build_obstacle("plank", 1.0).meta
-    close(plank["span"][1] - plank["span"][0], 3.0, "plank length")
-    close(2.0 * plank["half_width"], 0.4, "plank width")
-    close(plank["top"], 0.10, "plank height")
