@@ -12,6 +12,7 @@ TASK_MODES = {
     "SDog-SuperMimic-Flat-Blind": "flat",
     "SDog-SuperMimic-Rough-Blind": "rough",
 }
+ALL_TASKS = {**TASK_MODES}
 
 
 @dataclass(frozen=True)

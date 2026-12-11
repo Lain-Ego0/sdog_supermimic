@@ -14,14 +14,14 @@ def task_modes() -> dict[str, str]:
     """返回全部任务标识到地形模式的映射，顺序固定便于帮助信息稳定。"""
     modes = {}
     for package in TASK_PACKAGES:
-        modes.update(import_module(f"{__name__}.{package}.config.train_cfg").TASK_MODES)
+        modes.update(import_module(f"{__name__}.{package}.config.train_cfg").ALL_TASKS)
     return modes
 
 
 def task_package(task_id: str) -> str:
     """返回提供该任务标识的任务包名。"""
     for package in TASK_PACKAGES:
-        if task_id in import_module(f"{__name__}.{package}.config.train_cfg").TASK_MODES:
+        if task_id in import_module(f"{__name__}.{package}.config.train_cfg").ALL_TASKS:
             return package
     raise ValueError(f"Unsupported task: {task_id}")
 

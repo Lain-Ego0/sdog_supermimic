@@ -13,6 +13,7 @@ TASK_MODES = {
     "Unitree-Go2-SuperMimic-Rough": "rough",
     "Unitree-Go2-SuperMimic-Parkour": "parkour",
 }
+ALL_TASKS = {**TASK_MODES}
 
 
 @dataclass(frozen=True)

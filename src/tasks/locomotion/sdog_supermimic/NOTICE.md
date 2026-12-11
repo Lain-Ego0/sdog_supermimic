@@ -13,6 +13,8 @@
 | `mdp/parkour.py`、`parkour_terrains.py` | PROOF Parkour 地形 | 读取 `src/assets/terrains/proof_parkour_17.npz` 中 `presets.py` 声明的地形族（二十列，含实底梅花桩）；离线几何与许可位于 `tools/parkour_terrain/`。 |
 | `sdog_supermimic_env_cfg.py` | PROOF 环境接口 | 传感器、执行器、初始位姿换为 S-Dog；小腿碰撞每腿1个几何体，任务按腿聚合并兼容参考的每腿2个。 |
 | `rl/*` | PROOF 训练接口 | 训练/播放/检查点接口保持一致；检查点任务键为 `sdog_task`，日志目录为 `sdog_supermimic`。 |
+| `mdp/depth_camera.py`、`mdp/depth_noise.py` | [quadruped_supermimic@82918a4](https://github.com/kkmjj0721/quadruped_supermimic/tree/82918a4a681cd3853f3efd7084f95f78567ed5bf) | 静态地形 Warp 光追、20 Hz 延迟历史、深度裁剪／模糊／伪影／侧边盲带与 OOD 破坏；相机外参改为 S-Dog 已标定值 `(0.25, 0, 0.06)`、30°。 |
+| `rl/distill_*` | 同上 | 在线 DAgger 蒸馏适配器、训练主循环、学生播放与 ONNX 导出；教师仍是本项目 v5 检查点，不加载上游 Go2 权重。 |
 
 S-Dog 资产、PD、动作尺度、默认站姿与自碰撞设置沿用本项目原有 S-Dog 接入（见 `src/assets/robots/sdog/REFERENCE_NOTICE.md`）。参考实现为 IsaacLab3／PhysX，本项目为 MjLab1.6／MuJoCo；不将代码对拍或短时训练当作作者性能复现或真机验证。
 

@@ -122,12 +122,20 @@ def run_play(task_id: str, cfg: PlayConfig) -> None:
     device = cfg.device or ("cuda:0" if torch.cuda.is_available() else "cpu")
 
     from src.tasks.locomotion import task_module
+    from src.tasks.locomotion.sdog_supermimic.config.train_cfg import DISTILL_TASK_ID
 
-    env, policy = task_module(task_id, "rl.playback").make_playback_env(
-        task_id, checkpoint_file=checkpoint, agent=cfg.agent, num_envs=cfg.num_envs, device=device,
-        video=cfg.video, video_length=cfg.video_length, video_height=cfg.video_height,
-        video_width=cfg.video_width, no_terminations=cfg.no_terminations,
-    )
+    if task_id == DISTILL_TASK_ID:
+        env, policy = task_module(task_id, "rl.distill_playback").make_distill_playback_env(
+            checkpoint_file=checkpoint, agent=cfg.agent, num_envs=cfg.num_envs, device=device,
+            video=cfg.video, video_length=cfg.video_length, video_height=cfg.video_height,
+            video_width=cfg.video_width, no_terminations=cfg.no_terminations,
+        )
+    else:
+        env, policy = task_module(task_id, "rl.playback").make_playback_env(
+            task_id, checkpoint_file=checkpoint, agent=cfg.agent, num_envs=cfg.num_envs, device=device,
+            video=cfg.video, video_length=cfg.video_length, video_height=cfg.video_height,
+            video_width=cfg.video_width, no_terminations=cfg.no_terminations,
+        )
     try:
         if cfg.no_terminations:
             print("[INFO] Terminations disabled.")

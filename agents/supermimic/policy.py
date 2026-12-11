@@ -129,8 +129,8 @@ class ProofTeacherActor(nn.Module):
         velocity = .5 * (original[:, :self.velocity_dim] + mirrored[:, :self.velocity_dim] * self.velocity_signs)
         return torch.cat((velocity, original[:, self.velocity_dim:]), dim=-1), velocity
 
-    def forward(self, history: Tensor, heightmap: Tensor, mask: Tensor) -> Tensor:
-        """两支各自解码原latent，动作经群投影；不投影其它潜变量。"""
+    def action_and_velocity(self, history: Tensor, heightmap: Tensor, mask: Tensor) -> tuple[Tensor, Tensor]:
+        """两支各自解码原latent，动作经群投影；同时返回镜像成对投影的本体线速度。"""
         normalized = self.normalizer(self.flatten_history(self.paired_history(history)))
         latent = self.prop_encoder(normalized)
         current = normalized.index_select(-1, self.current_frame_indices)
@@ -138,7 +138,14 @@ class ProofTeacherActor(nn.Module):
         height = self.height_encoder(paired_heightmap).tanh() * torch.cat((mask, mask), dim=0)
         actions = self.actor(torch.cat((latent, current, height), -1))
         original, mirrored = actions.chunk(2, dim=0)
-        return .5 * (original + self.mirror_action(mirrored))
+        prop_original, prop_mirrored = latent.chunk(2, dim=0)
+        velocity = .5 * (prop_original[:, :self.velocity_dim]
+                         + prop_mirrored[:, :self.velocity_dim] * self.velocity_signs)
+        return .5 * (original + self.mirror_action(mirrored)), velocity
+
+    def forward(self, history: Tensor, heightmap: Tensor, mask: Tensor) -> Tensor:
+        """TorchScript入口只返回群投影动作，数值与action_and_velocity一致。"""
+        return self.action_and_velocity(history, heightmap, mask)[0]
 
 
 # ---------- 装配与价值网络 ----------

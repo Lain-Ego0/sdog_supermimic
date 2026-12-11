@@ -14,6 +14,9 @@ TASK_MODES = {
     "SDog-SuperMimic-Parkour": "parkour",
     "SDog-SuperMimic-Robocon2027": "robocon",
 }
+DISTILL_TASK_ID = "SDog-Proof-Distill-Robocon2027"
+# 蒸馏任务复用 ROBOCON 地形模式，但训练入口分发到独立的学生蒸馏循环。
+ALL_TASKS = {**TASK_MODES, DISTILL_TASK_ID: "robocon"}
 
 
 @dataclass(frozen=True)
