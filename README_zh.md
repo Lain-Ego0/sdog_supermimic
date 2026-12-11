@@ -23,6 +23,34 @@
 
 ![S-Dog 粗糙地形](docs/assets/sdog_rough_demo.gif)
 
+### 深度学生越障
+
+蒸馏后的 S-Dog 学生只使用 10 帧 45 维本体历史与两帧 20Hz 深度（48×27，裁剪为 23×44）；高程图只在训练时由冻结教师使用。以下为 7k 步检查点在 L9 的成功片段，右上角是实时深度输入，每条视频前后各保留约两秒。
+
+| 高墙 | 轮胎阵 |
+|:---:|:---:|
+| <img src="docs/assets/sdog_distill_wall.gif" width="360"> | <img src="docs/assets/sdog_distill_tires.gif" width="360"> |
+| **梅花桩** | **单木桥** |
+| <img src="docs/assets/sdog_distill_stepping.gif" width="360"> | <img src="docs/assets/sdog_distill_plank.gif" width="360"> |
+
+```bash
+# 用冻结的高程教师训练深度学生
+uv run --no-sync python scripts/train.py SDog-Proof-Distill-Robocon2027 \
+  --teacher-checkpoint '<教师实验目录>/model_20000.pt' \
+  --device cuda:0 --num-envs 4096 --max-iterations 20000
+
+# 播放学生检查点
+uv run --no-sync python scripts/play.py SDog-Proof-Distill-Robocon2027 \
+  --checkpoint-file '<学生实验目录>/student_7000.pt' --num-envs 1
+
+# 重新录制带实时深度图的分障碍片段
+uv run --no-sync python scripts/record_distill_obstacles.py \
+  --checkpoint '<学生实验目录>/student_7000.pt' \
+  --output-dir logs/videos/distill_obstacles --device cuda:0
+```
+
+学生网络、蒸馏损失与导出接口见 [agents/proof_distill/NOTICE.md](agents/proof_distill/NOTICE.md)。
+
 ## 🤖 机器人与任务
 
 | 机器人 | 平地 | 粗糙地形 | Parkour |
@@ -32,6 +60,8 @@
 | Unitree Go2 | `Unitree-Go2-SuperMimic-Flat` | `Unitree-Go2-SuperMimic-Rough` | `Unitree-Go2-SuperMimic-Parkour` |
 
 `-Blind` 任务是原来的 `moe_history` 盲策略：47×5 本体观测、无高程图、旧 `supermimic_moe_velocity_v1` 检查点。它们作为显式可选任务保留；上表的高程图任务仍是默认路线。
+
+ROBOCON2027 深度蒸馏任务注册为 `SDog-Proof-Distill-Robocon2027`：保持高程图教师冻结，只训练深度学生。
 
 ## 🚀 快速开始
 
@@ -112,7 +142,7 @@ Parkour 末检查点各族平均等级：
 src/tasks/   # 任务环境、奖励与课程
 src/config/  # 机器人与任务配置
 src/assets/  # 机器人模型与场景资源
-agents/      # SuperMimic 算法
+agents/      # SuperMimic 教师与 PROOF 深度蒸馏
 scripts/     # 训练与播放入口
 tools/       # 训练环境安装、检查与离线 Parkour 地形构建
 docs/        # 安装与任务用法
@@ -121,6 +151,7 @@ docs/        # 安装与任务用法
 ## 文档与许可
 
 - [算法说明](agents/README.md)：算法组件、接口与来源。
+- [深度蒸馏来源](agents/proof_distill/NOTICE.md)：学生网络、损失与上游来源。
 - [S-Dog 配置](src/config/sdog/)：机器人、控制与任务参数。
 - [S-Dog 任务来源](src/tasks/locomotion/sdog_supermimic/NOTICE.md)：PROOF/Parkour 适配与机器人差异。
 - [Go2 配置](src/config/go2/)：机器人、控制与任务参数。

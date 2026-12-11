@@ -23,6 +23,34 @@ Rough terrain (`box_random_grid`, difficulty level 2):
 
 ![S-Dog rough terrain](docs/assets/sdog_rough_demo.gif)
 
+### Depth-only obstacle traversal
+
+The distilled S-Dog student uses only 10 frames of 45-D proprioceptive history and two 20 Hz depth frames (48×27, cropped to 23×44). The heightmap is used by the frozen teacher during training only. These are selected successful L9 runs from the 7k-step checkpoint; the top-right inset is the live depth input, and each clip has about two seconds before and after the pass.
+
+| Wall | Tires |
+|:---:|:---:|
+| <img src="docs/assets/sdog_distill_wall.gif" width="360"> | <img src="docs/assets/sdog_distill_tires.gif" width="360"> |
+| **Stepping** | **Plank** |
+| <img src="docs/assets/sdog_distill_stepping.gif" width="360"> | <img src="docs/assets/sdog_distill_plank.gif" width="360"> |
+
+```bash
+# Train the depth student with the frozen heightmap teacher
+uv run --no-sync python scripts/train.py SDog-Proof-Distill-Robocon2027 \
+  --teacher-checkpoint '<teacher run>/model_20000.pt' \
+  --device cuda:0 --num-envs 4096 --max-iterations 20000
+
+# Play a student checkpoint
+uv run --no-sync python scripts/play.py SDog-Proof-Distill-Robocon2027 \
+  --checkpoint-file '<student run>/student_7000.pt' --num-envs 1
+
+# Re-record per-obstacle clips with the live depth inset
+uv run --no-sync python scripts/record_distill_obstacles.py \
+  --checkpoint '<student run>/student_7000.pt' \
+  --output-dir logs/videos/distill_obstacles --device cuda:0
+```
+
+The student network, distillation losses and export interfaces are described in [agents/proof_distill/NOTICE.md](agents/proof_distill/NOTICE.md).
+
 ## 🤖 Robots and tasks
 
 | Robot | Flat | Rough | Parkour |
@@ -32,6 +60,8 @@ Rough terrain (`box_random_grid`, difficulty level 2):
 | Unitree Go2 | `Unitree-Go2-SuperMimic-Flat` | `Unitree-Go2-SuperMimic-Rough` | `Unitree-Go2-SuperMimic-Parkour` |
 
 The `-Blind` tasks are the previous `moe_history` pipeline: 47×5 proprioception, no heightmap, old `supermimic_moe_velocity_v1` checkpoints. They are kept as explicit optional tasks; the heightmap tasks above remain the default.
+
+Depth distillation on the ROBOCON2027 course is registered as `SDog-Proof-Distill-Robocon2027`; it keeps the heightmap teacher frozen and trains a depth-only student.
 
 ## 🚀 Quick start
 
@@ -112,7 +142,7 @@ The first-stage Rough policy tracks velocity and traverses the 6-row rough curri
 src/tasks/   # task environments, rewards and curricula
 src/config/  # robot and task configuration
 src/assets/  # robot models and scene resources
-agents/      # SuperMimic algorithm
+agents/      # SuperMimic teacher and PROOF depth distillation
 scripts/     # training and playback entry points
 tools/       # environment setup, checks and offline parkour terrain builder
 docs/        # installation and task documentation
@@ -121,6 +151,7 @@ docs/        # installation and task documentation
 ## Docs and license
 
 - [Algorithm notes](agents/README.md): components, interfaces and provenance.
+- [Depth distillation provenance](agents/proof_distill/NOTICE.md): student network, losses and upstream source.
 - [S-Dog configuration](src/config/sdog/): robot, control and task parameters.
 - [S-Dog task provenance](src/tasks/locomotion/sdog_supermimic/NOTICE.md): PROOF/Parkour adaptation and robot differences.
 - [Go2 configuration](src/config/go2/): robot, control and task parameters.
