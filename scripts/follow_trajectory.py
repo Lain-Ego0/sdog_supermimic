@@ -25,22 +25,20 @@ import torch
 
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from record_common import concat, overlay
-from trajectory import (TrajectorySegment, WaypointController, auto_route, load_route, load_skills,
+
+from scripts.record_common import concat, overlay
+from scripts.trajectory import (TrajectorySegment, WaypointController, auto_route, load_route, load_skills,
                         load_trajectory)
-from src.tasks.locomotion.sdog_supermimic.mdp.course_rules import GROUND_CLEARANCE_M
-from src.tasks.locomotion.sdog_supermimic.mdp.state_spec import FOOT_NAMES
+from src.tasks.locomotion.sdog_supermimic.mdp.field_rules import FIELD_ASSET, ROUTE_RULES, SegmentJudge
 from src.tasks.locomotion.sdog_supermimic.rl.checkpoints import checkpoint_actor, load_playback_source
 from src.tasks.locomotion.sdog_supermimic.rl.transition_adapter import SdogTransitionAdapter
-
-FIELD_ASSET = "src/assets/terrains/robocon2027_field.npz"
 
 
 def _make_env(source, args, start, yaw):
     """按给定出生位姿装配单环境；播放模式关闭终止外的课程扰动。"""
     cfg = source.cfg
+    cfg.env.seed = args.seed
     cfg.env.num_envs = args.num_envs
     cfg.terrain.asset_path = str(Path(__file__).resolve().parents[1] / FIELD_ASSET)
     # 轨迹播放按外部规则判定，关闭课程判据终止与出口成功。
@@ -65,63 +63,19 @@ def _make_env(source, args, start, yaw):
         env.raw_env.scene.env_origins[ids] = spawn
 
     env._set_origins = fixed
+    env.set_play_commands((0.0, 0.0, 0.0))
     return env
 
 
-class RuleJudge:
-    """按规则判据统计单段是否真正越过障碍：越线 + 不横向越界 + 带内不出现 ≥2 足触地 + 必达点。"""
-
-    def __init__(self, rule: dict, device):
-        self.rule = rule
-        self.device = device
-        self.crossed = torch.zeros(1, dtype=torch.bool, device=device)
-        self.lateral = torch.zeros(1, dtype=torch.bool, device=device)
-        self.ground = torch.zeros(1, dtype=torch.bool, device=device)
-        self.discs = torch.zeros((1, len(rule["discs"]) if "discs" in rule else 0), device=device,
-                                 dtype=torch.bool)
-
-    def update(self, base_xy, foot_xyz):
-        rule = self.rule
-        axis = rule["axis"]
-        low, high = sorted(rule["band"])
-        along = base_xy[:, axis]
-        across = base_xy[:, 1 - axis]
-        inside = (along >= low) & (along <= high)
-        finish = high if rule["direction"] > 0 else low
-        self.crossed |= (along - finish) * rule["direction"] > 0
-        self.lateral |= inside & ((across - rule["center"]).abs() > rule["half"])
-        if rule["ground"]:
-            feet_along = foot_xyz[..., axis]
-            feet_in_band = (feet_along >= low) & (feet_along <= high)
-            self.ground |= inside & ((foot_xyz[..., 2] < GROUND_CLEARANCE_M) & feet_in_band).sum(-1).ge(2)
-        for index, disc in enumerate(rule["discs"] if "discs" in rule else ()):
-            point = torch.tensor(disc, device=self.device)
-            self.discs[:, index] |= (base_xy - point).norm(dim=-1) < 0.35
-
-    def passed(self) -> bool:
-        ok = bool(self.crossed[0]) and not bool(self.lateral[0]) and not bool(self.ground[0])
-        if self.discs.numel() > 0:
-            ok = ok and bool(self.discs[0].all())
-        return ok
-
-    def summary(self) -> str:
-        parts = [f"crossed={bool(self.crossed[0])}", f"lateral={bool(self.lateral[0])}",
-                 f"ground={bool(self.ground[0])}"]
-        if self.discs.numel() > 0:
-            parts.append(f"discs={self.discs[0].tolist()}")
-        return " ".join(parts)
-
-
 def _follow_leg(env, actor, segment, state, history, args, writer, label_prefix):
-    """用一条航点序列驱动当前状态，返回 (到达, 终止, 用时秒, state, history, 最大位移)。"""
+    """用一条航点序列驱动当前状态，返回 (到达, 终止, 用时秒, state, history, 最大位移, 判据结果)。"""
     task = env.task
     robot = env.raw_env.scene["robot"]
     controller = (WaypointController(segment.waypoints, env.device).expand(args.num_envs)
                   if segment.align_yaw is None else None)
     terminated = torch.zeros((args.num_envs,), dtype=torch.bool, device=env.device)
-    judge = RuleJudge(segment.rule, env.device) if segment.rule is not None else None
-    foot_ids = (torch.tensor(robot.find_sites(FOOT_NAMES, preserve_order=True)[0], device=env.device)
-                if judge is not None else None)
+    arrived = torch.zeros_like(terminated)
+    judge = SegmentJudge(ROUTE_RULES[segment.rule], env.num_envs, env.device) if segment.rule is not None else None
     start = robot.data.root_link_pos_w[:, :2].clone()
     maximum, steps = 0.0, 0
     height_entry = float(state.physical[:, 0].mean())
@@ -130,21 +84,11 @@ def _follow_leg(env, actor, segment, state, history, args, writer, label_prefix)
                             torch.cos(segment.align_yaw - robot.data.heading_w))
         if bool((error.abs() < 0.15).all()):
             print(f"[INFO] {segment.name}: already aligned (err={float(error.abs().max()):.2f} rad)", flush=True)
-            return True, False, 0.0, state, history, 0.0
+            return True, False, 0.0, state, history, 0.0, {}
     for steps in range(args.max_steps):
         if steps < segment.hold_steps:
-            command = torch.zeros((args.num_envs, 3), device=env.device)
-            env.set_play_commands(command)
-            with torch.no_grad():
-                action = actor(history, task.actor_heightmap(state), task.actor_mask(state))
-            result = env.step(action)
-            state = result.next_state
-            history = torch.cat((history[:, 1:], task.observe(state)[:, None]), 1)
-            terminated |= result.terminated
-            if bool(terminated[0]):
-                break
-            continue
-        if segment.align_yaw is None:
+            command = torch.zeros_like(state.command)
+        elif segment.align_yaw is None:
             if segment.strafe:
                 command = controller.command(robot.data.root_link_pos_w, robot.data.heading_w,
                                              segment.speed, segment.wz_cap, segment.tolerance, segment.min_speed)
@@ -157,29 +101,41 @@ def _follow_leg(env, actor, segment, state, history, args, writer, label_prefix)
                                 torch.cos(segment.align_yaw - robot.data.heading_w))
             command = torch.stack((torch.full_like(error, segment.align_speed), torch.zeros_like(error),
                                    (0.8 * error).clamp(-segment.wz_cap, segment.wz_cap)), -1)
+        if steps >= segment.hold_steps:
+            arrived |= controller.done if controller is not None else error.abs() < 0.15
+        command[arrived | terminated] = 0
         env.set_play_commands(command)
+        state.command.copy_(command)
+        history = torch.cat((history[:, 1:], task.observe(state)[:, None]), 1)
         with torch.no_grad():
             action = actor(history, task.actor_heightmap(state), task.actor_mask(state))
         result = env.step(action)
         state = result.next_state
-        terminated |= result.terminated
-        history = torch.cat((history[:, 1:], task.observe(state)[:, None]), 1)
-        maximum = max(maximum, float((robot.data.root_link_pos_w[0, :2] - start[0]).norm()))
+        terminated |= result.terminated | result.truncated
+        position = task.world_position(result.final_state)
+        maximum = max(maximum, float((position[0, :2] - start[0]).norm()))
         if judge is not None:
-            judge.update(robot.data.root_link_pos_w[:, :2], robot.data.site_pos_w[:, foot_ids])
+            judge.update_transition(task, result)
         if writer is not None:
             progress = (f"wp {int(controller.index[0])}/{len(segment.waypoints) - 1}"
                         if controller is not None else "align")
             writer.append_data(overlay(env.raw_env.render(), f"{label_prefix}  {segment.name}",
                                        f"{progress}  {maximum:.2f} m", bool(terminated[0])))
-        finished = (controller.finished if controller is not None
-                    else bool((error.abs() < 0.15).all()))
-        if bool(terminated[0]) or finished:
+        if (arrived | terminated).all():
             break
     height_exit = float(state.physical[:, 0].mean())
-    verdict = "" if judge is None else f" rule_pass={judge.passed()} ({judge.summary()})"
-    print(f"[INFO] {segment.name}: height entry={height_entry:.3f} exit={height_exit:.3f} m{verdict}", flush=True)
-    return finished, bool(terminated[0]), (steps + 1) / 50.0, state, history, maximum
+    verdict = {}
+    if judge is not None:
+        outcome = judge.result()
+        passed = outcome["pass"]
+        verdict = {"rule": segment.rule, "scope": judge.segment.scope, "rule_pass": bool(passed.all()),
+                   "pass_rate": float(passed.float().mean()), "cross_rate": float(outcome["crossed"].float().mean()),
+                   "violations": [key for key in ("lateral_violation", "ground_violation", "pit_ground", "missed",
+                                                  "missed_disc", "missed_step", "missed_turn", "stepped_post")
+                                  if bool(outcome[key].any())]}
+    print(f"[INFO] {segment.name}: height entry={height_entry:.3f} exit={height_exit:.3f} m {verdict}", flush=True)
+    return (bool((arrived & ~terminated).all()), bool(terminated.any()), (steps + 1) * task.dt,
+            state, history, maximum, verdict)
 
 
 def main() -> None:
@@ -194,6 +150,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=None, help="录像输出路径。")
     parser.add_argument("--result", type=Path, default=Path("logs/videos/trajectory_result.json"))
     parser.add_argument("--segments", nargs="+", default=None, help="只跑指定段名（segments 模式）。")
+    parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--num-envs", type=int, default=1)
     parser.add_argument("--max-steps", type=int, default=2000, help="每段/每腿最大控制步数。")
     parser.add_argument("--device", default="cuda:0")
@@ -203,6 +160,8 @@ def main() -> None:
     parser.add_argument("--camera-distance", type=float, default=2.6)
     parser.add_argument("--camera-elevation", type=float, default=-25.0)
     args = parser.parse_args()
+    if args.max_steps < 1:
+        parser.error("--max-steps must be positive")
 
     sources, actors = {}, {}
 
@@ -218,6 +177,7 @@ def main() -> None:
     work = Path("logs/videos/_trajectory")
     work.mkdir(parents=True, exist_ok=True)
     rows, clips = [], []
+    summary = {}
     if args.mode == "route":
         if args.auto_skills:
             payload = json.loads(args.trajectory.read_text(encoding="utf-8"))
@@ -235,18 +195,22 @@ def main() -> None:
         total = 0.0
         for leg in route.legs:
             source, actor = skill(Path(leg.checkpoint) if leg.checkpoint is not None else args.checkpoint)
-            arrived, terminated, seconds, state, history, maximum = _follow_leg(
+            arrived, terminated, seconds, state, history, maximum, verdict = _follow_leg(
                 env, actor, leg, state, history, args, writer, f"ROBOCON2027 ROUTE  {route.name}")
             total += seconds
-            rows.append({"leg": leg.name, "arrived": arrived, "terminated": terminated,
+            rows.append({"leg": leg.name, "arrived": arrived, "terminated": terminated, **verdict,
                          "seconds": round(seconds, 2), "distance": round(maximum, 2)})
             print(f"[INFO] leg {leg.name}: arrived={arrived} terminated={terminated} {seconds:.1f}s", flush=True)
-            if terminated:
+            if terminated or not arrived:
                 break
         if writer is not None:
             writer.close()
             clips.append(work / "route.mp4")
-        print(f"[INFO] route total {total:.1f}s", flush=True)
+        reached = len(rows) == len(route.legs) and all(row["arrived"] for row in rows)
+        rules = [row["rule_pass"] for row in rows if "rule_pass" in row]
+        summary = {"elapsed_s": round(total, 2), "all_arrived": reached, "rules_checked": len(rules),
+                   "rules_passed": sum(rules)}
+        print(f"[INFO] route total {total:.1f}s arrived={reached} rules={sum(rules)}/{len(rules)}", flush=True)
         env.close()
     else:
         segments = load_trajectory(args.trajectory)
@@ -263,12 +227,12 @@ def main() -> None:
                                             macro_block_size=None)
             state = env.reset()
             history = env.task.observe(state)[:, None].expand(-1, env.cfg.env.num_obs_history, -1).contiguous()
-            arrived, terminated, seconds, state, history, maximum = _follow_leg(
+            arrived, terminated, seconds, state, history, maximum, verdict = _follow_leg(
                 env, actor, segment, state, history, args, writer, "ROBOCON2027 TRAJECTORY")
             if writer is not None:
                 writer.close()
                 clips.append(work / f"{segment.name}.mp4")
-            rows.append({"segment": segment.name, "arrived": arrived, "terminated": terminated,
+            rows.append({"segment": segment.name, "arrived": arrived, "terminated": terminated, **verdict,
                          "seconds": round(seconds, 2), "max_distance": round(maximum, 2)})
             print(f"[INFO] {segment.name}: arrived={arrived} terminated={terminated} {seconds:.1f}s", flush=True)
             env.close()
@@ -278,7 +242,7 @@ def main() -> None:
         print(f"[INFO] WROTE {args.output}", flush=True)
     args.result.parent.mkdir(parents=True, exist_ok=True)
     args.result.write_text(json.dumps({"checkpoint": str(args.checkpoint), "trajectory": str(args.trajectory),
-                                       "mode": args.mode, "rows": rows}, indent=2), encoding="utf-8")
+                                       "mode": args.mode, "seed": args.seed, **summary, "rows": rows}, indent=2), encoding="utf-8")
     print(f"[INFO] WROTE {args.result}", flush=True)
 
 

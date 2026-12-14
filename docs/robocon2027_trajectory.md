@@ -15,23 +15,35 @@
 | `segments` | 单个障碍反复调参 | 每段各自出生位姿 | 重置并瞬移到下一段起点 |
 | `route` | 整场连续跑（比赛路线） | 只在 `start` 出生一次 | 不重置，机器人从当前位置继续 |
 
-```bash
-# 单段：逐障碍
-python scripts/follow_trajectory.py --checkpoint <默认技能>.pt \
-    --trajectory tools/trajectories/robocon2027_field.json --output logs/videos/demo.mp4
+### 全向高程图教师
 
-# 连续路线
-python scripts/follow_trajectory.py --checkpoint <默认技能>.pt --mode route \
-    --trajectory tools/trajectories/robocon2027_route.json --output logs/videos/route.mp4
+先准备训练产生的教师检查点和同一运行目录的配置。训练日志、权重及录像不随仓库分发。
+将下方路径替换为实际文件。连续路线从西侧坡道平台出发，按顺时针方向经过八类障碍，回到平台后下坡。
+
+```bash
+CK=logs/your_run/model_26500.pt
+.venv/bin/python -B scripts/follow_trajectory.py --checkpoint "$CK" --mode route \
+    --trajectory tools/trajectories/omni_loop.json --device cuda:0 --seed 1 \
+    --result logs/experiments/omni_loop.json
+
+# 单段评估，每段分别出生。先把各段 checkpoint 改为本机路径，或删除该字段以共用 CK。
+.venv/bin/python -B scripts/follow_trajectory.py --checkpoint "$CK" \
+    --trajectory tools/trajectories/robocon2027_field.json --fps 50 --output logs/videos/demo.mp4
 ```
 
-结果写在 `--result`（默认 `logs/videos/trajectory_result.json`），逐段给出 `arrived / terminated / seconds / distance`；
-`--output` 给 mp4 时会按段录制并拼接，画面叠加段名、航点序号与位移。
+`omni_loop.json` 的 `legs` 直接定义各段路线，不加 `--auto-skills`。该选项读取第 6 节的 `polyline` 文件。
+`--output` 每个控制步写一帧，50 Hz 策略录制原速视频用 `--fps 50`。
+
+结果写入 `--result`（默认 `logs/videos/trajectory_result.json`）。连续路线中，`all_arrived` 表示所有段都已到达，
+`rules_passed` 和 `rules_checked` 统计通过与已评估的段数。验收此路线需全部到达、10 个受评段全部通过，
+且 `elapsed_s` 不超过 180 秒。10 段包括起步和末尾两次坡道，不能当成 10 个独立得分障碍。
+查看各段的 `rule_pass`、`violations`、`cross_rate` 与 `terminated` 可区分到点、违规、越线和终止。
+多环境时 `rule_pass` 要求所有环境通过，`pass_rate` 给出该段通过的环境占比。
 
 ## 2. 坐标与字段
 
 - 坐标系：**场地世界坐标（米）**，`x` 向右、`y` 向里，原点 = 启动区 1 中心（0,0），地面 z=0。
-  场地范围 x∈[-7,7]、y∈[-3,3]，布局见 `docs/work/analysis/figures/robocon2027_field_map.png`。
+  场地范围 x∈[-7,7]、y∈[-3,3]。
 - 字段：
 
 | 字段 | 必填 | 说明 |
@@ -39,51 +51,39 @@ python scripts/follow_trajectory.py --checkpoint <默认技能>.pt --mode route 
 | `name` | 是 | 段/腿名，只用于日志和画面 |
 | `start` | segments 必填 | `[x, y, z]` 出生点；`z` 一般 0，站在平台上给台面高度 |
 | `yaw` | 是 | 出生朝向（rad，世界系；0 = +x） |
-| `waypoints` | 是（align 段除外） | `[[x, y], ...]`，按顺序纯追踪；纯追踪会单调推进，不会回退 |
+| `waypoints` | 是（align 段除外） | `[[x, y], ...]`，至少两个点，相邻点不能重合，按序推进 |
 | `speed` / `min_speed` | 否 | 命令速度上限 / 下限（默认 0.45 / 0.15）。越障段建议 `min_speed = speed` 保持冲量 |
-| `wz_cap` | 否 | 偏航率上限（默认 0.8）。越障技能训练在 ±0.3 内，越障段请给 0.3；导航技能可给 1.2 |
-| `tolerance` | 否 | 判到点半径（默认 0.25 m） |
+| `wz_cap` | 否 | 偏航率上限（默认 0.8 rad/s），按策略训练范围设置 |
+| `tolerance` | 否 | 默认 0.25 m。全向段按目标点半径判断，前进段按出口进度与横向偏差判断 |
+| `strafe` | 否 | 允许侧移并逐点跟踪。显式 route 默认开启，segments 默认关闭 |
+| `rule` | 否 | 对应 `mdp/field_rules.py` 的 `ROUTE_RULES`，省略时仅检查到达与终止 |
 | `checkpoint` | 否 | 该段使用的技能检查点；缺省用命令行 `--checkpoint`。连续路线里就是"换技能"的地方 |
 | `align_yaw` | 否 | 只做转向对齐：以小速度（`align_speed`，默认 0.3）转到该世界偏航，`waypoints` 可省略 |
 
 ## 3. 场地参考（世界坐标）
 
-| 障碍 | 位置/范围 | 合法进入方向 | 建议 |
+| 障碍 | 位置/范围 | 示例行进方向 | 建议 |
 |---|---|---|---|
-| 限高框架 | 内腔 0.8×0.8 @ (1.0,-2.02)，净高 0.29 | 沿 ±x 穿过 | 用 `frame` 技能；速度 0.35、`min_speed=speed` |
-| 高墙 | x≈1.2，y∈[1.6,2.4]，高 0.30 | 沿 +x（需 2 m 以上助跑） | 用越障技能；速度 0.7、`wz_cap=0.3` |
-| 梅花桩 | x∈[2.8,6.3]，y≈2.0 | 沿 +x | 速度 0.45、`min_speed=speed` |
+| 限高框架 | 内腔 0.8×0.8 @ (1.0,-2.02)，净高 0.29 | 沿 ±x 穿过 | 速度 0.35、`min_speed=speed` |
+| 高墙 | x≈1.2，y∈[1.6,2.4]，高 0.30 | 沿 +x（需 2 m 以上助跑） | 速度 0.7、`wz_cap=0.3` |
+| 单木桥 | x∈[-3.5,-0.5]，y=2.0，宽 0.4 | 沿 +x | 沿中心线直行，使用 `plank_east` |
+| 梅花桩 | x∈[2.8,6.3]，y≈2.0 | 沿 +x | 逐块实踩并过出口 x=6.725 后再转向 |
 | 轮胎阵 | x∈[-3.1,-0.9]，y∈[-2.55,-1.45] | 沿 ±x（4 胎方向） | 速度 0.5 |
 | 沟壑组合 | 台阶 x≈-4.2 → 平台 → 沟 0.36 → 斜坡 y 方向下 | 沿 -x 上台阶，再沿 +y 下坡 | 两段：`gully`（-x，proxy，仅台阶+沟）与 `gully_ramp`（+y）；规则通过需两段都过 |
 | 砖木坑 | x∈[-6.7,-4.7]，y∈[0.45,2.45]，L 形 | 南短边进（+y），东短边出（+x） | 航点：[(-6.2,0.6),(-6.2,1.2),(-6.2,1.85),(-5.2,1.95),(-4.55,1.95)]；课程 `pit` 为直线北出代理（`proxy=true`），不可当规则通过 |
-| 绕桩 | L 形 6 柱，x 3.3–6.0 @ y=-2.0，再沿 +y 到 -0.2 | 任一端进入 | 必须用 `nav` 技能，`wz_cap=1.2`，速度 0.35 |
+| 绕桩 | L 形 6 柱，x 3.3–6.0 @ y=-2.0，再沿 +y 到 -0.2 | 任一端进入 | 逐桩交替绕行，依次经过起点、拐角和终点必达圆，容差小于 0.15 m |
 
-## 4. 交接（连续路线的关键）
+## 4. 连续路线交接
 
-越障技能训练时 `|wz| ≤ 0.3`，**不能原地转向**；所以每段越障前用导航技能把机器人带到"入口外侧、朝向正确"的位置，再切越障技能：
+- 直段设置 `strafe=false`。机器人通过中间点的垂直截面后，跟踪器沿前方中心线纠偏。避免为追回旧点在窄桥上转向。
+- 砖木坑与绕桩使用全向指令。必达点保留逐点命中，不能只看最终位置。
+- `align_speed=0` 适用于支持原地转向的全向教师。前进策略需按训练命令范围选择转向方式。
+- 轮胎向西出段时，目标 x=-3.98，容差 0.36，交接平面为 x=-3.62。台阶段需在第一级顶面接触前开始判定。
 
-```json
-{"segments": [...], "start": [0,0,0], "yaw": 0,
- "legs": [
-   {"name": "to_wall", "checkpoint": "<nav>", "speed": 0.35, "min_speed": 0.2, "wz_cap": 1.2,
-    "waypoints": [[-0.6,1.0], [-1.9,1.7], [-2.2,2.0], [-1.6,2.0], [-1.15,2.0]]},
-   {"name": "align_wall", "checkpoint": "<nav>", "align_yaw": 0.0, "wz_cap": 1.2},
-   {"name": "wall", "checkpoint": "<越障>", "speed": 0.7, "min_speed": 0.7, "wz_cap": 0.3,
-    "waypoints": [[0.2,2.0], [1.0,2.0], [1.9,2.0]]}
- ]}
-```
+## 5. 评估边界
 
-要点：
-1. 交接点离障碍入口留 2 m 以上（高墙、沟壑、轮胎阵都需要助跑冲量）；
-2. 交接前把朝向对齐到通过方向（`align_yaw`），否则越障技能只会小角度修正；
-3. 越障段 `min_speed = speed`，避免纯追踪在到点前减速、冲不上障碍；
-4. 一腿失败（超时/摔倒）会让后续腿从坏状态继续，先单腿调通再串。
-
-## 5. 已知限制
-
-- 限高框架当前场评约 0.90（西进）/0.67（东进），东进方向仍偏弱；主策略可直穿。
-- 绕桩依赖导航技能，踩桩率约 46–50%，必要时降速到 0.3 并加大绕行幅度。
-- 连续路线目前没有恢复机制：某腿失败后建议直接停（看结果 JSON 的 `terminated`）。
+发生终止或超时未到达时，连续路线停止。仅规则失败时仍可继续走完，不能只看最后一段是否到达。
+绕桩投影使用机身和足端中心近似，限高框架是固定几何，沟壑分成台阶与坡道评估。仿真结果不能直接折算裁判得分。
 
 ## 6. 可视化绘制页面（俯视图）
 
@@ -99,28 +99,15 @@ python scripts/follow_trajectory.py --checkpoint <默认技能>.pt --mode route 
 把导出的文件放到 `tools/trajectories/my_route.json`，然后：
 
 ```bash
-python scripts/follow_trajectory.py --mode route --auto-skills \
+python scripts/follow_trajectory.py --checkpoint "$CK" --mode route --auto-skills \
     --trajectory tools/trajectories/my_route.json --output logs/videos/my_route.mp4
 ```
 
 `--auto-skills` 会自动按区域切换技能（见第 7 节），并在每次进入障碍前插入朝向对齐。
 
-## 7. 自动技能切换（模块分工）
+## 7. 按区域切换技能
 
-| 模块 | 检查点 | 训练数据/命令空间 | 职责 |
-|---|---|---|---|
-| 越障主策略 | `robocon2027_course10_teacher3_cont/model_30000.pt` | 10 行课程（0–8 程序化、第 9 行 XML）；`vy=0`、`|wz|≤0.3` | 直行通过 wall/plank/frame/tires/gully/pit |
-| 梅花桩双向 | `robocon2027_stepping_bi_cur4/model_12000.pt` | 10 行梅花桩课程；`vy=0`、`|wz|≤0.3` | 桩阵双向（场评 0.99/0.98） |
-| 导航/绕桩 | `robocon2027_nav_cur/model_6000.pt` | flat+slalom；`vy ±0.5`、`wz ±1.5` | 场地内转场；绕桩仍待继续训练 |
-
-**导航是独立模块**：越障教师训练时不含侧移/大偏航，不能原地转向；转场与绕桩由导航技能负责。
-`tools/trajectories/robocon2027_skills.json` 定义"区域 → 技能"：
-
-```json
-{"default": {"name": "navigation", "checkpoint": "...nav_cur...", "speed": 0.35, "wz_cap": 1.2},
- "regions": [{"name": "wall", "area": [-1.2, 2.0, 1.4, 2.6], "checkpoint": "...teacher3_cont...",
-              "speed": 0.7, "min_speed": 0.7, "wz_cap": 0.3}, ...]}
-```
-
-路由规则：折线落在某区域内 → 该区域技能（进入前插一次朝向对齐）；区域外 → 默认导航技能。
-区域是"入口前助跑 + 障碍 + 出口"的矩形，可直接改 `area` 调整切换时机。
+`--auto-skills` 默认读取 `tools/trajectories/robocon2027_skills.json`，也可通过 `--skills` 指定其他技能表。
+表中检查点路径需指向本机实际文件。区域按世界坐标 `[x0, x1, y0, y1]` 划分，区域外使用默认导航技能。
+配置了固定航点的区域会以这些点覆盖对应折线，因此改变行进方向时必须同步检查航点和判据方向。
+单教师显式路线不依赖这张技能表。

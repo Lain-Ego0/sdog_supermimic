@@ -19,7 +19,7 @@ import torch
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.record_distill import _heading_command
+from scripts.trajectory import heading_command
 from src.config.sdog.robocon2027_obstacles import FORWARD_RANGES
 from src.tasks.locomotion.sdog_supermimic.config.loading import load_task_config
 from src.tasks.locomotion.sdog_supermimic.mdp.reference_rotations import quat_to_mat
@@ -83,11 +83,11 @@ def main() -> None:
                     action, _ = student.forward_with_context(
                         observations["history"].flatten(1), observations["depth_image"])
                 env.step(action)
-            adapter.set_play_commands(_heading_command(speed, 0.0, adapter.raw_env.scene["robot"].data.heading_w))
+            adapter.set_play_commands(heading_command(speed, 0.0, adapter.raw_env.scene["robot"].data.heading_w))
             pass_step = None
             traces = []
             for step in range(args.steps):
-                adapter.set_play_commands(_heading_command(
+                adapter.set_play_commands(heading_command(
                     speed, 0.0, adapter.raw_env.scene["robot"].data.heading_w))
                 observations = env.get_observations()
                 with torch.no_grad():
@@ -107,7 +107,7 @@ def main() -> None:
             if pass_step is not None:
                 post_speed = speed if args.post_speed is None else args.post_speed
                 for _ in range(args.post_steps):
-                    adapter.set_play_commands(_heading_command(
+                    adapter.set_play_commands(heading_command(
                         post_speed, 0.0, adapter.raw_env.scene["robot"].data.heading_w))
                     observations = env.get_observations()
                     with torch.no_grad():

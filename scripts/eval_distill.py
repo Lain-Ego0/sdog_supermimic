@@ -23,6 +23,8 @@ import torch
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts.eval_robocon2027 import fix_course
+from scripts.trajectory import heading_command
 from src.config.sdog.robocon2027_obstacles import FORWARD_RANGES
 from src.tasks.locomotion.sdog_supermimic.mdp.depth_noise import CORRUPTION_MODES
 from src.tasks.locomotion.sdog_supermimic.mdp.robocon2027_rules import course_judge
@@ -30,12 +32,6 @@ from src.tasks.locomotion.sdog_supermimic.rl.checkpoints import checkpoint_actor
 from src.tasks.locomotion.sdog_supermimic.rl.distill_adapter import SdogDistillAdapter
 from src.tasks.locomotion.sdog_supermimic.rl.distill_playback import checkpoint_student
 from src.tasks.locomotion.sdog_supermimic.config.loading import load_task_config
-
-
-def _heading_command(speed: float, target_yaw: float, yaw: torch.Tensor) -> torch.Tensor:
-    """速度命令 + 航向保持：模拟比赛高层规划器给出的 vx/vy/vw。"""
-    error = torch.atan2(torch.sin(target_yaw - yaw), torch.cos(target_yaw - yaw))
-    return torch.stack((torch.full_like(yaw, speed), torch.zeros_like(yaw), (0.8 * error).clamp(-0.3, 0.3)), -1)
 
 
 def main() -> None:
@@ -100,69 +96,48 @@ def main() -> None:
             torch.manual_seed(args.seed * 100000 + case)
             case += 1
 
-            def fixed(ids, base_set_origins=original_set_origins):
-                curriculum = env.terrain_curriculum
-                curriculum.family_ids[ids] = family_id
-                curriculum.levels[ids] = level
-                base_set_origins(ids)
-                if args.approach is not None:
-                    terrain = env.raw_env.scene.terrain
-                    entry = terrain.env_origins[ids] + env.spawn_offset[ids]
-                    spawn = entry.clone()
-                    spawn[:, 0] -= args.approach
-                    spawn[:, 2] = env.surface.height(spawn[:, :2])
-                    terrain.env_origins[ids] = spawn
-                    env.approach[ids] = args.approach
-                    env.spawn_offset[ids, 0] = args.approach
-                    env.spawn_offset[ids, 2] = entry[:, 2] - spawn[:, 2]
-
-            env._set_origins = fixed
+            fix_course(env, original_set_origins, family_id, level, args.approach)
             env.set_play_commands((speed, 0.0, 0.0))
-            env.reset()
-            env.set_play_commands((speed, 0.0, 0.0))
-            state = env.get_state()
+            state = env.reset()
+            mean_approach = float(env.approach.mean())
             student.reset()
             origins = env.raw_env.scene.env_origins + env.spawn_offset
             judge = course_judge(family, task.rules, level, args.num_envs, env.device)
             judge.reset(origins)
-            finished = torch.zeros((args.num_envs,), dtype=torch.bool, device=env.device)
+            finished = torch.zeros_like(judge.finished)
             history = task.observe(state)[:, None].expand(-1, cfg.env.num_obs_history, -1).contiguous()
-            gate_sum, gate_count, action_mse, action_mse_count, valid_sum = 0.0, 0, 0.0, 0, 0.0
+            gate_sum, action_mse, valid_sum, samples = 0.0, 0.0, 0.0, 0
 
             for step in range(args.steps):
-                env.set_play_commands(_heading_command(speed, 0.0, robot.data.heading_w))
+                active = ~judge.finished
+                command = heading_command(speed, 0.0, robot.data.heading_w)
+                env.set_play_commands(command)
+                state.command.copy_(command)
+                history = torch.cat((history[:, 1:], task.observe(state)[:, None]), 1)
                 depth_image, depth_valid = env.get_depth_observation()
                 sample = torch.zeros_like(depth_image) if args.zero_depth else depth_image
                 with torch.no_grad():
                     action, context = student.forward_with_context(history.flatten(1), sample)
                     if teacher is not None:
                         teacher_action = teacher(history, task.actor_heightmap(state), task.actor_mask(state))
-                        action_mse += float((action - teacher_action).square().mean())
-                        action_mse_count += 1
-                gate_sum += float(context["gate"].mean())
-                gate_count += 1
-                valid_sum += float(depth_valid.mean())
+                        action_mse += ((action - teacher_action).square().mean(-1) * active).sum()
+                # 上下文按原样本、镜像样本拼成两批，先按环境合并，再排除已结束的回合。
+                gate = context["gate"].reshape(2, -1).mean(0)
+                gate_sum += (gate * active).sum()
+                valid_sum += (depth_valid.squeeze(-1) * active).sum()
+                samples += active.sum()
 
                 result = env.step(action)
-                state = result.next_state
                 done = result.terminated | result.truncated
-                final = result.final_state
-                position = task.world_position(final)
-                # 已结束环境冻结判据；本步刚结束的环境仍以终态更新一次。
-                frozen_block = judge.block_seen[finished].clone()
-                frozen_lateral = judge.max_lateral[finished].clone()
-                judge.update(position[:, :2], position[:, 2], task._feet_world(final.physical), finished)
-                judge.block_seen[finished] = frozen_block
-                judge.max_lateral[finished] = frozen_lateral
-                finished |= done
-                frame = task.observe(state)
-                history = torch.cat((history[:, 1:], frame[:, None]), 1)
-                if done.any():
-                    history[done] = frame[done].unsqueeze(1).expand(-1, history.shape[1], -1)
+                finished |= active & done
+                judge.update_transition(task, result)
+                if judge.finished.all():
+                    break
+                state = result.next_state
                 student.reset(done)
 
             outcome = judge.result()
-            passed = outcome["pass"] & ~finished
+            passed = outcome["pass"]
             row = {
                 "family": family, "level": level, "command_vx": speed,
                 "pass_rate": float(passed.float().mean()),
@@ -172,19 +147,20 @@ def main() -> None:
                 "lateral_violation_rate": float(outcome["lateral_violation"].float().mean()),
                 "height_violation_rate": float(outcome["height_violation"].float().mean()),
                 "missed_rate": float(outcome["missed"].float().mean()),
+                "missed_step_rate": float(outcome["missed_step"].float().mean()),
                 "mean_max_lateral_m": float(outcome["max_lateral"].mean()),
-                "mean_approach_m": float(env.approach.mean()),
+                "mean_approach_m": mean_approach,
                 "proxy": bool(outcome["proxy"]),
-                "mean_gate": gate_sum / gate_count,
-                "mean_depth_valid": valid_sum / gate_count,
+                "mean_gate": float(gate_sum / samples),
+                "mean_depth_valid": float(valid_sum / samples),
             }
             if teacher is not None:
-                row["action_mse"] = action_mse / action_mse_count
+                row["action_mse"] = float(action_mse / samples)
             rows_out.append(row)
             print(f"{family:9s} L{level} pass={row['pass_rate']:.3f} term={row['finished_rate']:.3f} "
                   f"cross={row['crossed_rate']:.3f} ground={row['ground_violation_rate']:.3f} "
                   f"lat={row['lateral_violation_rate']:.3f} missed={row['missed_rate']:.3f} "
-                  f"max_y={row['mean_max_lateral_m']:.2f} approach={row['mean_approach_m']:.2f} "
+                  f"step_miss={row['missed_step_rate']:.3f} max_y={row['mean_max_lateral_m']:.2f} approach={row['mean_approach_m']:.2f} "
                   f"gate={row['mean_gate']:.3f} valid={row['mean_depth_valid']:.3f} proxy={row['proxy']}",
                   flush=True)
     env.close()

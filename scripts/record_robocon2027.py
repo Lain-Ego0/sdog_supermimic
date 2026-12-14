@@ -26,16 +26,11 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from record_common import concat, fix_terrain, overlay
+from scripts.trajectory import heading_command
 from src.config.sdog.robocon2027_obstacles import FORWARD_RANGES, LABELS
 from src.tasks.locomotion.sdog_supermimic.rl.playback import make_playback
 
 SUCCESS_DISTANCE_M = 3.2
-
-
-def _heading_command(speed: float, target_yaw: float, yaw: torch.Tensor) -> torch.Tensor:
-    """速度命令 + 航向保持：与评估脚本一致，避免初值偏航造成横向漂移。"""
-    error = torch.atan2(torch.sin(target_yaw - yaw), torch.cos(target_yaw - yaw))
-    return torch.stack((torch.full_like(yaw, speed), torch.zeros_like(yaw), (0.8 * error).clamp(-0.3, 0.3)), -1)
 
 
 def _record_episode(env, policy, family: str, level: int, args, path: Path, proxy: bool) -> tuple[bool, float, bool]:
@@ -50,7 +45,7 @@ def _record_episode(env, policy, family: str, level: int, args, path: Path, prox
     writer = imageio.get_writer(path, fps=args.fps, codec="libx264", macro_block_size=None)
     try:
         for _ in range(args.steps):
-            adapter.set_play_commands(_heading_command(speed, 0.0, adapter.raw_env.scene["robot"].data.heading_w))
+            adapter.set_play_commands(heading_command(speed, 0.0, adapter.raw_env.scene["robot"].data.heading_w))
             action = policy(env.get_observations())
             _, _, terminated, truncated, info = env.step(action)
             position = task.world_position(info["final_state"])[:, :2]

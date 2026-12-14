@@ -10,6 +10,7 @@
                    "waypoints": [[0.0, 2.0], [1.2, 2.0], [2.4, 2.0]],
                    "speed": 0.6, "wz_cap": 1.2, "tolerance": 0.25}]}
     speed / wz_cap / tolerance / min_speed 可省略，默认 0.45 / 0.8 / 0.25 / 0.15；
+    可选 rule 为 mdp/field_rules.py 中的 ROUTE_RULES 赛段名，例如 "plank_east"。
     可选 checkpoint 指定该段使用的技能检查点（缺省用 --checkpoint）。
 """
 
@@ -21,6 +22,12 @@ import math
 from pathlib import Path
 
 import torch
+
+
+def heading_command(speed: float, target_yaw: float, yaw: torch.Tensor) -> torch.Tensor:
+    """速度命令 + 航向保持：模拟比赛高层规划器给出的 vx/vy/vw。"""
+    error = torch.atan2(torch.sin(target_yaw - yaw), torch.cos(target_yaw - yaw))
+    return torch.stack((torch.full_like(yaw, speed), torch.zeros_like(yaw), (0.8 * error).clamp(-0.3, 0.3)), -1)
 
 
 @dataclass(frozen=True)
@@ -40,7 +47,7 @@ class TrajectorySegment:
     align_speed: float = 0.3  # 转向时的前向速度；纯原地转不在技能训练分布内
     hold_steps: int = 0  # 段首静止保持的控制步数：让进入障碍前先落回站姿
     strafe: bool = True  # 是否允许侧移指令；越障技能训练时 vy≡0，必须置 False
-    rule: dict | None = None  # 规则判定参数；None 表示该段不做规则判定（通行段）
+    rule: str | None = None  # 规则判定参数；None 表示该段不做规则判定（通行段）
 
 
 @dataclass(frozen=True)
@@ -66,14 +73,16 @@ def load_route(path: Path) -> Route:
                 align_speed=float(entry["align_speed"]) if "align_speed" in entry else 0.3,
                 checkpoint=entry["checkpoint"] if "checkpoint" in entry else None))
             continue
+        points = tuple(tuple(float(value) for value in point) for point in entry["waypoints"])
         legs.append(TrajectorySegment(
             name=entry["name"], start=(0.0, 0.0, 0.0), yaw=float(payload["yaw"]),
-            waypoints=tuple(tuple(point) for point in entry["waypoints"]),
+            waypoints=points,
             speed=float(entry["speed"]) if "speed" in entry else 0.45,
             wz_cap=float(entry["wz_cap"]) if "wz_cap" in entry else 0.8,
             tolerance=float(entry["tolerance"]) if "tolerance" in entry else 0.25,
             min_speed=float(entry["min_speed"]) if "min_speed" in entry else 0.15,
             strafe=bool(entry["strafe"]) if "strafe" in entry else True,
+            rule=entry["rule"] if "rule" in entry else None,
             checkpoint=entry["checkpoint"] if "checkpoint" in entry else None))
     return Route(name=payload["name"], start=tuple(payload["start"]), yaw=float(payload["yaw"]), legs=tuple(legs))
 
@@ -91,8 +100,6 @@ def load_trajectory(path: Path) -> tuple[TrajectorySegment, ...]:
                 align_speed=float(entry["align_speed"]) if "align_speed" in entry else 0.3,
                 checkpoint=entry["checkpoint"] if "checkpoint" in entry else None))
             continue
-        if len(entry["waypoints"]) < 2:
-            raise ValueError(f"Segment {entry['name']} needs at least two waypoints")
         segments.append(TrajectorySegment(
             name=entry["name"], start=tuple(entry["start"]), yaw=float(entry["yaw"]),
             waypoints=tuple(tuple(point) for point in entry["waypoints"]),
@@ -110,7 +117,10 @@ class WaypointController:
     """单调推进的纯追踪控制器：只前进到下一个航点，输出机体坐标 (vx, vy, wz)。"""
 
     def __init__(self, waypoints, device):
-        self.points = torch.tensor(waypoints, device=device)
+        if len(waypoints) < 2 or any(a == b for a, b in zip(waypoints, waypoints[1:])):
+            raise ValueError("Tracking requires at least two waypoints with nonzero edges")
+        self.points = torch.tensor(waypoints, dtype=torch.float32, device=device)
+        self.edges = self.points[1:] - self.points[:-1]
         self.index = torch.zeros(1, dtype=torch.long, device=device)
         self.done = torch.zeros(1, dtype=torch.bool, device=device)
 
@@ -119,33 +129,29 @@ class WaypointController:
         self.done = self.done.expand(num_envs).clone()
         return self
 
-    @property
-    def finished(self):
-        return bool(self.done.all())
-
     def forward_command(self, base_pos: torch.Tensor, yaw: torch.Tensor, speed_cap: float, wz_cap: float,
                         tolerance: float = 0.25, min_speed: float = 0.15) -> torch.Tensor:
-        """越障段命令：禁用侧移，横向偏差只转成偏航修正，与训练命令空间一致。"""
-        for order in range(len(self.points) - 1):
-            reached = (base_pos[:, :2] - self.points[order]).norm(dim=-1) < tolerance
-            self.index = torch.where(reached & (self.index == order), order + 1, self.index)
-        error = self.points[self.index] - base_pos[:, :2]
-        # 前视到"距离 ≥0.75 m 的第一个航点"：航点密时相当于前视 0.75 m，航点稀时就是下一个
-        # 航点。直接对准最近航点会让偏航指令长期顶在 ±0.3 上限，越障技能训练时几乎见不到。
-        target = self.index
-        for _ in range(len(self.points) - 1):
-            if target == len(self.points) - 1:
-                break
-            if bool(((self.points[target] - base_pos[:, :2]).norm(dim=-1) >= 0.75).all()):
-                break
-            target = target + 1
-        lookahead = self.points[target] - base_pos[:, :2]
-        heading = torch.atan2(lookahead[:, 1], lookahead[:, 0])
+        """沿折线单调推进。跨过中间点的法平面后，不再回头追点。"""
+        xy = base_pos[:, :2]
+        edges = self.edges
+        # 首点用出边，后续点用入边；前视目标不能反过来决定是否经过航点。
+        for order in range(len(edges)):
+            offset = xy - self.points[order]
+            passed = (offset * edges[max(0, order - 1)]).sum(-1) >= 0
+            reached = passed | (offset.norm(dim=-1) < tolerance)
+            self.index += (self.index == order) & reached
+        edge = edges[(self.index - 1).clamp_min(0)]
+        tangent = edge / edge.norm(dim=-1, keepdim=True)
+        error = self.points[self.index] - xy
+        remaining = (error * tangent).sum(-1)
+        lateral = error - remaining[:, None] * tangent
+        # 视线始终指向前方中心线，末点附近不因微小横偏急转。
+        look = tangent * 0.65 + lateral
+        heading = torch.atan2(look[:, 1], look[:, 0])
         delta = torch.atan2(torch.sin(heading - yaw), torch.cos(heading - yaw))
-        distance = error.norm(dim=-1)
-        self.done |= (self.index == len(self.points) - 1) & (distance < tolerance)
-        speed = (0.6 * distance).clamp(min(min_speed, speed_cap), speed_cap) * torch.cos(delta).clamp(min=0.0)
-        return torch.stack((speed, torch.zeros_like(speed), (1.5 * delta).clamp(-wz_cap, wz_cap)), -1)
+        self.done |= (self.index == len(edges)) & (remaining < tolerance) & (lateral.norm(dim=-1) < tolerance)
+        speed = (0.6 * error.norm(dim=-1)).clamp(min_speed, speed_cap) * torch.cos(delta).clamp_min(0)
+        return torch.stack((speed, torch.zeros_like(speed), (1.8 * delta).clamp(-wz_cap, wz_cap)), -1)
 
     def command(self, base_pos: torch.Tensor, yaw: torch.Tensor, speed_cap: float, wz_cap: float,
                 tolerance: float = 0.25, min_speed: float = 0.15) -> torch.Tensor:
@@ -173,7 +179,7 @@ class SkillSpec:
     wz_cap: float = 0.3
     strafe: bool = False  # 该技能是否吃侧移指令；越障技能训练时 vy≡0
     waypoints: tuple | None = None  # 该区域固定航点（世界坐标）；None 表示按折线自动切分
-    rule: dict | None = None  # 规则判定：axis/band/center/half/direction/blocks/discs
+    rule: str | None = None  # 完整地图上的赛段名
 
 
 @dataclass(frozen=True)
@@ -287,7 +293,8 @@ def auto_route(start, yaw: float, polyline, table: SkillTable, *, align_speed: f
         hold_steps = 0 if strafe else 30  # 越障段先站定 0.6 s，复现分段评测的静止起步相位
         legs.append(TrajectorySegment(name=name, start=(0.0, 0.0, 0.0), yaw=yaw, waypoints=tuple(moving),
                                       speed=skill.speed, min_speed=skill.min_speed, wz_cap=skill.wz_cap,
-                                      tolerance=0.25, strafe=strafe, hold_steps=hold_steps, rule=skill.rule,
+                                      tolerance=0.14 if skill.rule else 0.25, strafe=strafe,
+                                      hold_steps=hold_steps, rule=skill.rule,
                                       checkpoint=skill.checkpoint))
     if not legs:
         raise ValueError("Auto route produced no legs")

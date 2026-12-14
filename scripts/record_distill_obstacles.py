@@ -21,7 +21,8 @@ import torch
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.record_distill import _heading_command, _overlay
+from scripts.record_distill import _overlay
+from scripts.trajectory import heading_command
 from src.config.sdog.robocon2027_obstacles import FORWARD_RANGES
 from src.tasks.locomotion.sdog_supermimic.config.loading import load_task_config
 from src.tasks.locomotion.sdog_supermimic.rl.distill_playback import (
@@ -102,13 +103,13 @@ def main() -> None:
                                               f"depth_valid={float(observations['depth_valid_mask'].mean()):.0f}"))
                         if bool(terminated[0]) or bool(truncated[0]):
                             break
-                    adapter.set_play_commands(_heading_command(
+                    adapter.set_play_commands(heading_command(
                         speed, 0.0, adapter.raw_env.scene["robot"].data.heading_w))
                     passed = False
                     failed = False
                     pass_frame = None
                     for step in range(args.steps):
-                        adapter.set_play_commands(_heading_command(
+                        adapter.set_play_commands(heading_command(
                             speed, 0.0, adapter.raw_env.scene["robot"].data.heading_w))
                         observations = env.get_observations()
                         with torch.no_grad():
@@ -131,7 +132,7 @@ def main() -> None:
                     post_played = 0
                     post_speed = speed if args.post_speed is None else args.post_speed
                     for post in range(args.post_steps):
-                        adapter.set_play_commands(_heading_command(
+                        adapter.set_play_commands(heading_command(
                             post_speed, 0.0, adapter.raw_env.scene["robot"].data.heading_w))
                         observations = env.get_observations()
                         with torch.no_grad():

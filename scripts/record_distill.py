@@ -23,6 +23,7 @@ import torch
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts.trajectory import heading_command
 from src.config.sdog.robocon2027_obstacles import FORWARD_RANGES
 from src.tasks.locomotion.sdog_supermimic.config.loading import load_task_config
 from src.tasks.locomotion.sdog_supermimic.rl.distill_playback import (
@@ -58,11 +59,6 @@ def _overlay(frame: np.ndarray, depth: torch.Tensor, title: str, status: str) ->
     ImageDraw.Draw(panel).text((6, 4), "realtime depth (near=blue, far=red)", font=_font(13), fill=(255, 255, 255))
     image.paste(panel, (width - panel.width - 10, 82))
     return np.asarray(image)
-
-
-def _heading_command(speed: float, target_yaw: float, yaw: torch.Tensor) -> torch.Tensor:
-    error = torch.atan2(torch.sin(target_yaw - yaw), torch.cos(target_yaw - yaw))
-    return torch.stack((torch.full_like(yaw, speed), torch.zeros_like(yaw), (0.8 * error).clamp(-0.3, 0.3)), -1)
 
 
 def main() -> None:
@@ -114,7 +110,7 @@ def main() -> None:
                 adapter.set_play_commands((speed, 0.0, 0.0))
                 frames, passed, failed = [], False, False
                 for step in range(args.steps):
-                    adapter.set_play_commands(_heading_command(
+                    adapter.set_play_commands(heading_command(
                         speed, 0.0, adapter.raw_env.scene["robot"].data.heading_w))
                     observations = env.get_observations()
                     with torch.no_grad():

@@ -20,7 +20,7 @@ import torch
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.record_distill import _heading_command
+from scripts.trajectory import heading_command
 from src.config.sdog.robocon2027_obstacles import FORWARD_RANGES
 from src.tasks.locomotion.sdog_supermimic.mdp.reference_rotations import quat_to_mat
 from src.tasks.locomotion.sdog_supermimic.rl.checkpoints import checkpoint_actor, load_playback_source
@@ -78,11 +78,11 @@ def main() -> None:
                 result = env.step(action)
                 state = result.next_state
                 history = torch.cat((history[:, 1:], env.task.observe(state)[:, None]), 1)
-            env.set_play_commands(_heading_command(speed, 0.0, env.raw_env.scene["robot"].data.heading_w))
+            env.set_play_commands(heading_command(speed, 0.0, env.raw_env.scene["robot"].data.heading_w))
             pass_step = None
             trace = []
             for step in range(args.steps):
-                env.set_play_commands(_heading_command(
+                env.set_play_commands(heading_command(
                     speed, 0.0, env.raw_env.scene["robot"].data.heading_w))
                 with torch.no_grad():
                     action = actor(history, env.task.actor_heightmap(state), env.task.actor_mask(state))
@@ -101,7 +101,7 @@ def main() -> None:
             post = []
             if pass_step is not None:
                 for _ in range(args.post_steps):
-                    env.set_play_commands(_heading_command(
+                    env.set_play_commands(heading_command(
                         speed, 0.0, env.raw_env.scene["robot"].data.heading_w))
                     with torch.no_grad():
                         action = actor(history, env.task.actor_heightmap(state), env.task.actor_mask(state))
