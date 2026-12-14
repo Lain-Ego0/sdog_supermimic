@@ -8,11 +8,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+OMNI_TASK_ID = "SDog-SuperMimic-Robocon2027-Omni"
 TASK_MODES = {
     "SDog-SuperMimic-Flat": "flat",
     "SDog-SuperMimic-Rough": "rough",
     "SDog-SuperMimic-Parkour": "parkour",
     "SDog-SuperMimic-Robocon2027": "robocon",
+    OMNI_TASK_ID: "robocon",
 }
 DISTILL_TASK_ID = "SDog-Proof-Distill-Robocon2027"
 # 蒸馏任务复用 ROBOCON 地形模式，但训练入口分发到独立的学生蒸馏循环。

@@ -77,16 +77,18 @@ SPECS = (
                ground_band=(0.05, 2.2), allow_rects=((-3.10, -0.90, -2.55, -1.45),),
                goal_forward=2.7),
     # 梅花桩：西侧平台进、+x 踏 6 块桩、东侧平台出；桩顶面才算接触。
+    # 触地惩罚只覆盖桩区内部（桩在 1.0–2.5），入口/出口平台与地面不判失败。
     CourseSpec("stepping", ("platform_03", "stepping_stones", "platform_02"), (2.825, 2.0), 0.0,
-               lane_half=0.45, lateral_band=(-1.0, 3.9), ground_band=(0.05, 3.5),
+               lane_half=0.45, lateral_band=(-1.0, 3.9), ground_band=(0.9, 2.6),
                goal_forward=3.9),
     # 单木桥：东端进、-x 走 3.0 m，桥宽仅 0.4 m。
+    # 触地惩罚只覆盖桥两侧（去掉两端 0.35 m），下桥/上桥用足端落地不再判失败。
     CourseSpec("plank", ("platform_04",), (-0.50, 2.0), math.pi, lane_half=0.2,
-               lateral_band=(-1.0, 3.4), ground_band=(0.05, 3.0),
+               lateral_band=(-1.0, 3.4), ground_band=(0.35, 2.65),
                goal_forward=3.4),
     # 反向梅花桩：东侧平台进、-x 踏桩，用于双向技能资产。
     CourseSpec("stepping_w", ("platform_02", "stepping_stones", "platform_03"), (6.325, 2.0), math.pi,
-               lane_half=0.45, lateral_band=(-1.0, 3.9), ground_band=(0.05, 3.5),
+               lane_half=0.45, lateral_band=(-1.0, 3.9), ground_band=(0.9, 2.6),
                goal_forward=3.9),
 )
 SPEC_BY_NAME = {spec.name: spec for spec in SPECS}

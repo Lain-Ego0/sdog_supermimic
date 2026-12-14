@@ -7,6 +7,7 @@
     python -B tests/robocon2027_training.py --dry-run
     python -B tests/robocon2027_training.py --launch            # 10 行课程教师 20000 轮
     python -B tests/robocon2027_training.py --launch-finetune   # frontier 热启动（continue-run）到 11000 轮
+    python -B tests/robocon2027_training.py --launch-knee       # 全向教师 25k 按 V2.0 续训到 27k，验收见下
     python -B tests/robocon2027_training.py --launch-wall       # 限高高墙单障碍技能 8000 轮
     python -B tests/robocon2027_training.py --launch-gully-rev  # 沟壑反向技能 8000 轮
     python -B tests/robocon2027_training.py --launch-stepping   # 梅花桩双向技能 12000 轮
@@ -17,7 +18,10 @@
     热启动使用 frontier/model_5000.pt，`--continue-run` 保留 LR 排期；
     单障碍技能使用各自的课程资产与快照（logs/terrain/*_task.json）。
 
-验收：
+膝行专项验收：
+    权重 -5 且奖励非零，桥、桩闭环连续低膝步数下降并通过，L9 和 field 均值不低于 25k。
+
+原课程验收：
     1. 训练正常结束并落盘 model_*.pt 与 task_config.json；
     2. `task/base_height` ≤0.30 m（目标 0.2634 m）；
     3. eval_field2027 逐障碍规则判定 ≥0.80，连续路线 3 次至少 2 次全通；
@@ -78,7 +82,16 @@ EVAL_FIELD = (
     PYTHON, "-B", "scripts/eval_field2027.py", "--checkpoint", "<run>/model_20000.pt",
     "--output", "logs/experiments/robocon2027_course10_field.json", "--num-envs", "30",
 )
+KNEE_COMMAND = (
+    PYTHON, "-B", "scripts/train.py", "SDog-SuperMimic-Robocon2027-Omni",
+    "--device", "cuda:1", "--seed", "0", "--num-envs", "4096", "--max-iterations", "27000",
+    "--save-interval", "500", "--run-name", "omni_rules_v2",
+    "--resume", "logs/supermimic/sdog_supermimic/robocon/2026-12-14_12-43-36_320641_omni_knee_pen5k/model_25000.pt",
+    "--continue-run", "True",
+)
 LAUNCHERS = {
+    "launch_knee": ("全向教师膝行专项", KNEE_COMMAND),
+    "launch_continue": ("主课程续训", CONTINUE_COMMAND),
     "launch": ("主课程教师", MAIN_COMMAND),
     "launch_finetune": ("frontier 热启动", FINETUNE_COMMAND),
     "launch_wall": ("限高高墙技能", WALL_COMMAND),
@@ -94,23 +107,15 @@ def main() -> None:
     group.add_argument("--dry-run", action="store_true", help="打印全部训练命令、预算与验收标准")
     for name, (label, _) in LAUNCHERS.items():
         group.add_argument(f"--{name.replace('_', '-')}", action="store_true", help=f"启动{label}")
-    group.add_argument("--launch-continue", action="store_true", help="从课程教师 20000 续训到 30000")
     args = parser.parse_args()
-    for name, (label, command) in LAUNCHERS.items():
-        print(f"{label:12s}:", " ".join(command), flush=True)
-    print("continue    :", " ".join(CONTINUE_COMMAND), flush=True)
-    print("eval        :", " ".join(EVAL_FIELD), flush=True)
-    print("accept: checkpoint written; base_height <= 0.30 m; per-obstacle rule pass >= 0.80; "
-          "wall/stepping both directions/gully reverse/slalom >= 0.80", flush=True)
-    if args.dry_run:
-        return
-    if args.launch_continue:
-        subprocess.run(CONTINUE_COMMAND, cwd=ROOT, check=True)
-        return
     for name, (_, command) in LAUNCHERS.items():
-        if getattr(args, name):
-            subprocess.run(command, cwd=ROOT, check=True)
-            return
+        if args.dry_run or vars(args)[name]:
+            print(f"[INFO] {name}: {' '.join(command)}", flush=True)
+            if not args.dry_run:
+                subprocess.run(command, cwd=ROOT, check=True)
+    if args.dry_run:
+        print("[INFO] Course evaluation:", " ".join(EVAL_FIELD))
+        print("[INFO] Knee run: nonzero penalty, fewer low-knee steps, no loss in L9 or field pass rate vs 25k.")
 
 
 if __name__ == "__main__":

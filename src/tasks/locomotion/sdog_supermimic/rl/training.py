@@ -18,11 +18,12 @@ from mjlab.utils.torch import configure_torch_backends
 from agents.supermimic.config import ExecutionConfig, RUNNER_RUNTIME_FIELDS
 from src.config.sdog.sdog_supermimic_config import SdogCfg
 from src.config.sdog.sdog_parkour_config import parkour_config, parkour_scale_config
+from src.config.sdog.sdog_omni_parkour_config import omni_robocon2027_config
 from src.config.sdog.sdog_robocon2027_config import robocon2027_config
 from src.runtime import configure_cuda_libdevice
 
 from ..config.loading import load_task_config
-from ..config.train_cfg import SuperMimicTrainConfig, TASK_MODES
+from ..config.train_cfg import OMNI_TASK_ID, SuperMimicTrainConfig, TASK_MODES
 from .runner import make_sdog_supermimic_runner
 
 
@@ -40,6 +41,8 @@ def _resolve_task_config(task_id: str, args: SuperMimicTrainConfig):
         cfg = parkour_config(cfg)
     if mode == "robocon" and cfg.terrain.mode != "robocon":
         cfg = robocon2027_config(cfg)
+    if task_id == OMNI_TASK_ID:
+        cfg = omni_robocon2027_config(cfg)
     if args.parkour_scale is not None:
         if mode != "parkour":
             raise ValueError("--parkour-scale is only valid for Parkour tasks")

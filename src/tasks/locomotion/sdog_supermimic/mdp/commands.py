@@ -13,16 +13,28 @@ def sample_commands(cfg, families, context, yaw):
     random = torch.rand_like(bounds[..., 0])
     command = bounds[..., 0] + random * (bounds[..., 1] - bounds[..., 0])
     if cfg.parkour:
+        family = context[:, CONTEXT_TERRAIN_FAMILY].long()
         heading_table = context.new_tensor([cfg.forward_heading_range if name in families.forward else cfg.heading_range
                                            for name in families.names])
-        limits = heading_table[context[:, CONTEXT_TERRAIN_FAMILY].long()]
+        limits = heading_table[family]
         heading = limits[:, 0] + torch.rand_like(yaw) * (limits[:, 1] - limits[:, 0])
         command = torch.cat((command[:, :2] * (command[:, :2].norm(dim=-1) > cfg.zero_velocity_threshold)[:, None],
                              command[:, 2:]), -1)
         mode = torch.rand_like(yaw)
         standing = mode < cfg.rel_standing_envs
-        forward = (mode >= cfg.rel_standing_envs) & (mode < cfg.rel_standing_envs + cfg.rel_forward_envs)
-        command = torch.where(forward[:, None], torch.cat((command[:, :1], torch.zeros_like(command[:, 1:])), -1), command)
+        if cfg.family_forward_fraction:
+            # 逐族定向环境比例：该比例的环境只执行逐族前向速度，其余保留全向采样。
+            rate = context.new_tensor(
+                [dict(cfg.family_forward_fraction)[name] for name in families.names])[family]
+            forward = (mode >= cfg.rel_standing_envs) & (mode < cfg.rel_standing_envs + rate)
+            speeds = dict(cfg.family_forward_speed)
+            speed = context.new_tensor([speeds[name] for name in families.names])[family]
+            directed = torch.cat((speed[:, :1] + torch.rand_like(yaw)[:, None] * (speed[:, 1:] - speed[:, :1]),
+                                  torch.zeros_like(command[:, 1:])), -1)
+        else:
+            forward = (mode >= cfg.rel_standing_envs) & (mode < cfg.rel_standing_envs + cfg.rel_forward_envs)
+            directed = torch.cat((command[:, :1], torch.zeros_like(command[:, 1:])), -1)
+        command = torch.where(forward[:, None], directed, command)
     else:
         heading = cfg.heading_range[0] + torch.rand_like(yaw) * (cfg.heading_range[1] - cfg.heading_range[0])
         standing = torch.rand_like(yaw) <= cfg.rel_standing_envs
@@ -35,16 +47,18 @@ def sample_commands(cfg, families, context, yaw):
 
 
 def heading_command(cfg, command, yaw, heading, standing, forward, context):
-    """普通阶段覆盖前进样本偏航；Parkour 仅 x 样本关闭航向反馈。"""
+    """普通阶段用heading反馈覆盖偏航；Parkour定向环境对准航向，全向环境保留采样wz。"""
     error = wrap_to_pi(heading - yaw)
     angular = cfg.heading_control_stiffness * error
     if cfg.parkour:
         bounds = context[:, 19:25].reshape(-1, 3, 2)[:, 2]
         angular = angular.clamp(bounds[:, 0], bounds[:, 1])
-        angular = torch.where(forward.bool(), torch.zeros_like(angular), angular)
+        # 仅“正向”环境使用 heading 反馈；全向环境保留采样到的 wz 指令。
+        result = torch.where(forward[:, None].bool(),
+                             torch.cat((command[:, :2], angular[:, None]), -1), command)
     else:
         angular = angular.clamp(*cfg.initial_ranges[2])
-    result = torch.cat((command[:, :2], angular[:, None]), -1)
+        result = torch.cat((command[:, :2], angular[:, None]), -1)
     return torch.where(standing[:, None].bool(), torch.zeros_like(result), result)
 
 

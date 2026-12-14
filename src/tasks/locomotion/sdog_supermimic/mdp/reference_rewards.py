@@ -7,7 +7,7 @@ import torch
 
 from .reference_state import (
     ANGULAR_BODY, CALF_CONTACT_EVENT, COMPUTED_TORQUE, CONTACT_FOUND, FOOT_HISTORY_CONTACT,
-    FOOT_VELOCITY_XY, GRAVITY, HEIGHT, JOINT_ACCELERATION, JOINT_OFFSET, JOINT_TORQUE, JOINT_VELOCITY,
+    FOOT_VELOCITY_XY, GRAVITY, JOINT_ACCELERATION, JOINT_OFFSET, JOINT_TORQUE, JOINT_VELOCITY,
     STUMBLE_EVENT,
 )
 from .state_spec import (
@@ -86,7 +86,7 @@ def reference_reward_terms(task, state, action, next_state, failure):
                                    + last_contact_time.clamp(max=cfg.contact_time_variance_clip).var(dim=-1)) * moving,
         "feet_stumble": physical[:, STUMBLE_EVENT].squeeze(-1),
         "feet_slide": (foot_speed * physical[:, FOOT_HISTORY_CONTACT]).sum(-1),
-        "base_height_l2": (physical[:, HEIGHT].squeeze(-1) - cfg.base_height_target_m).square(),
+        "base_height_l2": (task.base_clearance(next_state) - cfg.base_height_target_m).square(),
         "course_success": (task.course_success(next_state).float() * (1 - failure) if task.arrive_exit
                            else torch.zeros_like(failure)),
         "is_alive": 1 - failure,
@@ -105,4 +105,6 @@ def reference_reward_terms(task, state, action, next_state, failure):
         points, velocities = task.kinematics.foot_volume_points(*generalized, task.volume_offsets)
         penetration = (task.surface.edge_depth(points) * (velocities.norm(dim=-1) + 1e-6)).sum(-1)
         terms["volume_points_penetration"] = penetration * task.edge_family[family_ids]
+        # 全地形膝/小腿触地惩罚：下桥/下台阶后改用膝盖拖行也在这里被罚（想象端同样可学）。
+        terms["knee_ground_contact"] = task._knee_ground(next_state, soft=True)
     return terms

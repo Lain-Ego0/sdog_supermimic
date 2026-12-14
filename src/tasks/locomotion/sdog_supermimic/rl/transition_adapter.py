@@ -261,6 +261,8 @@ class SdogTransitionAdapter:
                        course_success_long=(success & (self.approach >= 2.0)).float().mean(),
                        course_approach=self.approach.mean(),
                        fast_yaw=(final.physical[:, ANGULAR_BODY][:, 2].abs() > 3.0).float().mean())
+        if self.task.obstacle_course:
+            metrics["knee_contact_rate"] = self.task._knee_ground(final, soft=False).float().mean()
         return final, reward, terminated, truncated, success, metrics
 
     @torch.no_grad()

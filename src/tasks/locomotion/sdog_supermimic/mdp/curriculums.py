@@ -13,10 +13,18 @@ class CommandCurriculum:
         self.cfg = cfg
         self.device = torch.device(device)
         speeds = dict(self.cfg.family_forward_speed)
-        self.range_table = torch.tensor(
-            [((speeds[name], *self.cfg.forward_ranges[1:]) if name in speeds else
-              self.cfg.forward_ranges if name in forward_names else self.cfg.initial_ranges)
-             for name in families], dtype=torch.float32, device=self.device).flatten(1)
+        profiles = dict(self.cfg.family_command_ranges)
+        rows = []
+        for name in families:
+            if name in profiles:
+                rows.append(profiles[name])
+            elif name in speeds:
+                rows.append((*speeds[name], *self.cfg.forward_ranges[1], *self.cfg.forward_ranges[2]))
+            elif name in forward_names:
+                rows.append((*self.cfg.forward_ranges[0], *self.cfg.forward_ranges[1], *self.cfg.forward_ranges[2]))
+            else:
+                rows.append((*self.cfg.initial_ranges[0], *self.cfg.initial_ranges[1], *self.cfg.initial_ranges[2]))
+        self.range_table = torch.tensor(rows, dtype=torch.float32, device=self.device)
         self.control_steps = 0
 
     @property

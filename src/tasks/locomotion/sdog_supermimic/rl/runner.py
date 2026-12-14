@@ -112,6 +112,7 @@ class SdogSuperMimicRunner(SuperMimicRunner):
         checkpoint = super().load(path, continue_run=continue_run, reset_critic=reset_critic)
         if continue_run:
             self.env.resume_progress(self.iteration)
+            self.env.load_curriculum_state_dict(checkpoint["sdog_task"]["curriculum"])
         return checkpoint
 
 

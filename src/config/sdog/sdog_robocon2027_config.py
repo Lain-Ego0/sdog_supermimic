@@ -63,6 +63,8 @@ def robocon2027_config(source: SdogCfg) -> SdogCfg:
     cfg.domain_randomization.push_interval_s = 10.0
     cfg.domain_randomization.push_velocity_range = {"x": (-0.5, 0.5), "y": (-0.5, 0.5)}
     cfg.reward.scales = ParkourRewardScales()
+    # 全地形膝部低净空仅扣分，不触发终止。
+    cfg.reward.scales.knee_ground_contact = -5.0
     # 压低默认步态：实测 0.355 m，名义站姿 0.2634 m；-10 在 0.30 m 处约 -0.013/s，避免 -20 的过蹲。
     cfg.reward.scales.base_height_l2 = -10.0
     # 出口成功终止保留；成功奖励置零：稀疏 +8 会让价值目标被少量事件主导（实测 Loss/value 爆到数百）。

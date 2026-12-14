@@ -18,7 +18,7 @@ from .reference_kinematics import SdogKinematics
 from .reference_rotations import mat_to_quat, mv3, quat_to_mat
 from .structured_dynamics import ResidualDynamics
 from .reference_state import (
-    ANGULAR_BODY, AUXILIARY, BASE_CONTACT_FORCE, CONTACT_FOUND, CONTEXT_COM, FEET,
+    ANGULAR_BODY, AUXILIARY, BASE_CONTACT_FORCE, CONTACT_FOUND, CONTEXT_COM, FEET, KNEES,
     FOOT_CONTACT_FORCE, GENERALIZED_DELTA_DIM, GRAVITY, HEIGHT, JOINT_ACCELERATION, JOINT_OFFSET,
     JOINT_TORQUE, JOINT_VELOCITY, MODEL_CONTACT, MODEL_EVENTS, MODEL_HISTORY_CONTACT, PHYSICAL_DIM, POSE,
     ROBOT_STATE, VELOCITY_HEADING, body_planar_velocity, body_vertical_velocity, yaw_rotate_inverse,
@@ -388,7 +388,7 @@ class SdogReferenceTaskModel:
             row = self._row(state.context)
             family = state.context[:, CONTEXT_TERRAIN_FAMILY].long()
             contacts = self.rules.block_contacts(self._feet_world(next_physical), state.context[:, CONTEXT_ORIGIN],
-                                                 row, family)
+                                                 row, family, next_physical[:, CONTACT_FOUND] > 0.5)
             block_seen = block_seen.bool() | contacts
         memory = torch.cat((action, clock[:, None], timer[:, None], heading[:, None],
                             standing.to(action.dtype)[:, None], forward.to(action.dtype)[:, None], contact,
@@ -473,28 +473,48 @@ class SdogReferenceTaskModel:
         return context[:, CONTEXT_TERRAIN_ROW].long()
 
     def _feet_world(self, physical) -> Tensor:
-        """把 yaw 系足端偏移转为世界坐标；z 以机身世界高度为基准。"""
-        feet = physical[:, FEET].reshape(-1, 4, 3)
+        return self._limbs_world(physical, FEET)
+
+    def _limbs_world(self, physical, indices) -> Tensor:
+        """用机身世界高度和偏航角还原四个足端或膝点。"""
+        points = physical[:, indices].reshape(-1, 4, 3)
         pose = physical[:, POSE]
-        yaw = pose[:, 2:3]
-        centers = torch.stack((yaw.cos() * feet[..., 0] - yaw.sin() * feet[..., 1],
-                               yaw.sin() * feet[..., 0] + yaw.cos() * feet[..., 1]), -1) + pose[:, None, :2]
-        base_z = self.surface_height(pose[:, :2]).unsqueeze(-1) + physical[:, HEIGHT]
-        return torch.cat((centers, base_z.unsqueeze(1) + feet[..., 2:3]), -1)
+        base_z = self.surface_height(pose[:, :2])[:, None] + physical[:, HEIGHT]
+        base = torch.cat((pose[:, :2], base_z), -1)
+        return base[:, None] + yaw_rotate_inverse(points, -pose[:, 2:3])
+
+    def _support_height(self, state, surface_z):
+        """框架下实际支撑面是地板。横梁仍保留在教师高程图和世界模型状态中。"""
+        row = self._row(state.context)
+        family = state.context[:, CONTEXT_TERRAIN_FAMILY].long()
+        return torch.where(self.rules.clearance_check[row, family, None],
+                           self.rules.ground_z[row, family, None], surface_z)
+
+    def base_clearance(self, state):
+        """机身相对支撑面的高度，用于姿态奖励。"""
+        if not self.arrive_exit:
+            return self.base_height(state)
+        surface = self.surface_height(state.physical[:, POSE][:, :2])[:, None]
+        return (state.physical[:, HEIGHT] + surface - self._support_height(state, surface)).squeeze(-1)
+
+    def _knee_ground(self, state, *, soft=True):
+        """最低膝点的低净空概率或事件，只用于奖励与统计。"""
+        knees = self._limbs_world(state.physical, KNEES)
+        ground = self.surface_height(knees[..., :2].reshape(-1, 2)).reshape(knees.shape[:2])
+        if self.arrive_exit:
+            ground = self._support_height(state, ground)
+        clearance = self.cfg.terrain.knee_clearance_m
+        if soft:
+            return torch.sigmoid((ground + clearance - knees[..., 2]) / 0.01).amax(-1)
+        return (knees[..., 2] < ground + clearance).any(-1)
 
     def rule_termination(self, state: TaskState) -> Tensor:
         """规则判据失败终止；训练与评测共用 CourseRuleTable 的阈值。"""
-        failure = torch.zeros(state.physical.shape[0], dtype=torch.bool, device=self.device)
-        context = state.context
-        row, family = self._row(context), context[:, CONTEXT_TERRAIN_FAMILY].long()
-        origin = context[:, CONTEXT_ORIGIN]
+        failure = self._lateral_excursion(state.physical, state.context)
         if self.cfg.terrain.use_terrace_termination:
-            terrace, _ = self._terrace_contact(state.physical, context)
+            terrace, _ = self._terrace_contact(state.physical, state.context)
             failure |= terrace
-        if self.arrive_exit:
-            failure |= self.rules.frame_violation(state.physical[:, POSE][:, :2], self.world_position(state)[:, 2],
-                                                  origin, row, family)
-        return failure | self._lateral_excursion(state.physical, context)
+        return failure
 
     def _lateral_excursion(self, physical, context) -> Tensor:
         """规则判据：障碍通行带内横向偏离车道中线即判绕过障碍，直接终止。"""
@@ -503,7 +523,7 @@ class SdogReferenceTaskModel:
         return self.rules.lateral_excursion(physical[:, POSE][:, :2], context[:, CONTEXT_ORIGIN], row, family)
 
     def course_success(self, state: TaskState) -> Tensor:
-        """规则判据：越过出口平面、仍在车道内，且（梅花桩）逐块接触完成。"""
+        """规则判据：越过出口平面、仍在车道内，且逐桩、逐级接触完成。"""
         context = state.context
         row, family = self._row(context), context[:, CONTEXT_TERRAIN_FAMILY].long()
         block_seen = state.memory[:, BLOCK_CONTACT].bool() if self.arrive_exit else None
@@ -529,9 +549,9 @@ class SdogReferenceTaskModel:
         if soft:
             return (self.rules.ground_check[row, family],
                     self.rules.soft_terrace(feet_world, context[:, CONTEXT_ORIGIN], row, family,
-                                            self.cfg.terrain.terrace_clearance_m))
+                                            self.cfg.terrain.terrace_clearance_m, physical[:, CONTACT_FOUND]))
         return self.rules.terrace_contact(feet_world, context[:, CONTEXT_ORIGIN], row, family,
-                                          self.cfg.terrain.terrace_clearance_m)
+                                          self.cfg.terrain.terrace_clearance_m, physical[:, CONTACT_FOUND] > 0.5)
 
     def imagined_failure(self, predicted: TaskState, event_probability: Tensor) -> Tensor:
         """倾角与独立接触头概率并集；沟壑和梅花桩另并入掉坑失败。"""

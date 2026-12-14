@@ -85,11 +85,14 @@ def parkour_generator(cfg):
     asset = terrain_asset(cfg.asset_path)
     names = tuple(asset["columns"].tolist())
     rows, cols = int(asset["num_rows"]), int(asset["num_cols"])
+    # 比例只影响环境分配到哪一列，不改变列内几何；缺省按列数均分。
+    fractions = dict(cfg.family_proportions) if cfg.family_proportions else {name: 1 / cols for name in names}
     generator = TerrainGeneratorCfg(
         seed=int(asset["seed"]), curriculum=True, num_rows=rows, num_cols=cols,
         size=tuple(asset["patch_size"]), border_width=float(asset["border_width"]), color_scheme="none",
         sub_terrains={
-            f"{col}_{name}": ProofColumnCfg(asset_path=str(cfg.asset_path), column=col, num_rows=rows, proportion=1 / cols)
+            f"{col}_{name}": ProofColumnCfg(asset_path=str(cfg.asset_path), column=col, num_rows=rows,
+                                            proportion=fractions[name])
             for col, name in enumerate(names)
         },
     )

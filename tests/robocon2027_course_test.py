@@ -27,12 +27,25 @@ FAMILIES = terrain_families("robocon").names
 ENTRY = (3.0, 4.0, 0.0)
 
 
-def frames(judge, base_xs, base_y=4.0, foot_z=0.02, base_z=0.3):
+def judge_of(table, family, row=9):
+    judge = course_judge(family, table, row, 1, "cpu")
+    judge.reset(torch.tensor([ENTRY]))
+    return judge
+
+
+def frames(judge, base_xs, base_y=4.0, foot_z=0.018, base_z=0.3, *, terminated=False, contact=True):
     for base_x in base_xs:
-        feet = torch.tensor([[[base_x - 0.1, base_y - 0.1, foot_z], [base_x - 0.1, base_y + 0.1, foot_z],
-                              [base_x + 0.3, base_y - 0.1, foot_z], [base_x + 0.3, base_y + 0.1, foot_z]]])
-        judge.update(torch.tensor([[base_x, base_y]]), torch.tensor([base_z]), feet, torch.tensor([False]))
+        feet = torch.tensor([[[base_x + dx, base_y + dy, foot_z] for dx in (-0.1, 0.3) for dy in (-0.1, 0.1)]])
+        judge.update(torch.tensor([[base_x, base_y]]), torch.tensor([base_z]), feet, torch.tensor([terminated]),
+                     torch.full((1, 4), contact))
     return judge.result()
+
+
+def touch(judge, x, y, z, *, contact=True, terminated=False):
+    """仅第一足到达指定位置，其余三足悬空。"""
+    feet = torch.tensor([[[x, y, z]] + [[3.0, 4.0, 0.2]] * 3])
+    judge.update(torch.tensor([[x, 4.0]]), torch.tensor([0.3]), feet, torch.tensor([terminated]),
+                 torch.tensor([[contact, False, False, False]]))
 
 
 def main() -> None:
@@ -81,58 +94,85 @@ def main() -> None:
         skill_table = CourseRuleTable(skill_payload, FAMILIES, device="cpu")
         assert skill_table.rows == skill_payload["rows"], skill
 
-    # 高墙：越过出口即通过；横向绕行在带内计违规。
-    judge = course_judge("wall", table, 9, 1, "cpu")
-    judge.reset(torch.tensor([ENTRY]))
-    assert bool(frames(judge, [3.0, 3.4, 4.0], foot_z=0.3)["pass"][0])
-    judge = course_judge("wall", table, 9, 1, "cpu")
-    judge.reset(torch.tensor([ENTRY]))
-    assert bool(frames(judge, [2.9, 3.02, 3.4], base_y=4.6, foot_z=0.3)["lateral_violation"][0])
-
-    # 梅花桩：逐块接触且越过出口；块边缘（中心 +0.1 m）必须算接触。
-    judge = course_judge("stepping", table, 9, 1, "cpu")
-    judge.reset(torch.tensor([ENTRY]))
-    for forward, lateral, top, size in rows_meta[-1]["stepping"]["blocks"]:
-        center = (ENTRY[0] + forward, ENTRY[1] + lateral)
-        feet = torch.tensor([[[*center, top], [*center, top], [*center, top], [*center, top]]])
-        judge.update(torch.tensor([[center[0], 4.0]]), torch.tensor([0.2]), feet, torch.tensor([False]))
-    assert bool(frames(judge, [7.0, 7.1], foot_z=0.1)["pass"][0])
-    judge = course_judge("stepping", table, 9, 1, "cpu")
-    judge.reset(torch.tensor([ENTRY]))
-    block = rows_meta[-1]["stepping"]["blocks"][0]
-    edge = (ENTRY[0] + block[0] + block[3] / 2, ENTRY[1] + block[1], block[2])
-    feet = torch.tensor([[list(edge), [3.0, 4.0, 0.2], [3.0, 4.0, 0.2], [3.0, 4.0, 0.2]]])
-    judge.update(torch.tensor([[edge[0], 4.0]]), torch.tensor([0.2]), feet, torch.tensor([False]))
-    assert bool(judge.block_seen[0, 0]), "foot on block edge must count"
-    judge = course_judge("stepping", table, 9, 1, "cpu")
-    judge.reset(torch.tensor([ENTRY]))
-    assert bool(frames(judge, [3.0, 4.0, 7.0], foot_z=0.1)["missed"][0])
-
-    # 限高框架：同一机身高度在第 0 行（净高 0.55）不违规，第 9 行（0.29）违规。
-    for row, expected in ((0, False), (9, True)):
-        judge = course_judge("frame", table, row, 1, "cpu")
-        judge.reset(torch.tensor([ENTRY]))
-        judge.update(torch.tensor([[3.02, 4.0]]), torch.tensor([0.40]),
-                     torch.tensor([[[3.02, 3.9, 0.3]] * 4]), torch.tensor([False]))
-        assert bool(judge.result()["height_violation"][0]) is expected, (row, judge.result())
-
-    # 沟壑：沟底两足触地违规。
-    judge = course_judge("gully", table, 9, 1, "cpu")
-    judge.reset(torch.tensor([ENTRY]))
-    assert bool(frames(judge, [3.0, 4.2, 4.6], foot_z=0.02)["ground_violation"][0])
-
-    # 砖木坑：坑内允许矩形地面豁免，坑外地面违规。
-    judge = course_judge("pit", table, 9, 1, "cpu")
-    judge.reset(torch.tensor([ENTRY]))
-    inside = torch.tensor([[[3.4, 4.0, 0.02], [3.4, 4.0, 0.02], [3.6, 4.0, 0.02], [3.6, 4.0, 0.02]]])
-    judge.update(torch.tensor([[3.5, 4.0]]), torch.tensor([0.2]), inside, torch.tensor([False]))
-    assert not bool(judge.result()["ground_violation"][0]), "pit floor must be allowed"
-    judge = course_judge("pit", table, 9, 1, "cpu")
-    judge.reset(torch.tensor([ENTRY]))
-    outside = torch.tensor([[[3.4, 1.0, 0.02], [3.4, 1.0, 0.02], [3.6, 1.0, 0.02], [3.6, 1.0, 0.02]]])
-    judge.update(torch.tensor([[3.5, 1.0]]), torch.tensor([0.2]), outside, torch.tensor([False]))
-    assert bool(judge.result()["ground_violation"][0]), "ground outside pit must fail"
+    assert table.proxy[9, FAMILIES.index("gully")] and table.proxy[9, FAMILIES.index("pit")]
+    assert not table.proxy[9, FAMILIES.index("wall")]
+    check_route(table)
+    check_stepping(table, rows_meta)
+    check_gully(table)
     print("[OK] robocon2027 course asset, per-row meta and unified judge")
+
+
+def check_route(table):
+    # 高墙允许跳越。过线后冻结结果，失败当步或失败后越线均不得补记通过。
+    judge = judge_of(table, "wall")
+    assert not frames(judge, [3.0, 3.4], foot_z=0.3)["pass"][0]
+    assert frames(judge, [4.0], foot_z=0.3)["pass"][0]
+    assert frames(judge, [3.02], base_y=4.6, terminated=True)["pass"][0]
+    judge = judge_of(table, "wall")
+    assert not frames(judge, [4.0], terminated=True)["pass"][0]
+    assert not frames(judge, [4.1])["crossed"][0]
+    assert frames(judge_of(table, "wall"), [2.9, 3.02, 3.4], base_y=4.6, foot_z=0.3)["lateral_violation"][0]
+
+    assert frames(judge_of(table, "plank"), [3.0, 5.0, 6.5], foot_z=0.118)["pass"][0]
+    assert frames(judge_of(table, "plank"), [3.0, 5.0], base_y=4.5)["lateral_violation"][0]
+    assert frames(judge_of(table, "tires"), [3.0, 5.0, 5.8], foot_z=0.183)["pass"][0]
+
+    # 净高超限仅记录，不能将几何超高当作撞移框架。
+    for row, expected in ((0, False), (9, True)):
+        result = frames(judge_of(table, "frame", row), [3.02, 4.5], base_z=0.40)
+        assert result["pass"][0]
+        assert bool(result["height_violation"][0]) is expected
+
+    # 砖木坑内允许踏地，坑外两足落地违规。
+    assert not frames(judge_of(table, "pit"), [3.5])["ground_violation"][0]
+    assert frames(judge_of(table, "pit"), [3.5], base_y=1.0)["ground_violation"][0]
+
+
+def check_stepping(table, rows_meta):
+    easy = judge_of(table, "stepping", 0)
+    x, y, top, size = rows_meta[0]["stepping"]["blocks"][0]
+    touch(easy, ENTRY[0] + x + size / 2, ENTRY[1] + y, top + 0.018)
+    assert easy.block_seen[0, 0] and not easy.block_seen[0, 1]
+
+    # 规则行的桩边缘接触有效，悬空擦过和侧碰无效。
+    blocks = rows_meta[-1]["stepping"]["blocks"]
+    x, y, top, size = blocks[0]
+    edge_x, center_y = ENTRY[0] + x + size / 2, ENTRY[1] + y
+    judge = judge_of(table, "stepping")
+    touch(judge, edge_x, center_y, top + 0.018, contact=False)
+    touch(judge, edge_x, center_y, top - 0.01)
+    touch(judge, edge_x + 0.01, center_y, top + 0.018)
+    assert not judge.block_seen.any()
+    touch(judge, edge_x, center_y, top + 0.018)
+    assert judge.block_seen[0, 0]
+    for x, y, top, _ in blocks[1:]:
+        touch(judge, ENTRY[0] + x, ENTRY[1] + y, top + 0.018)
+    assert frames(judge, [7.0, 7.1], foot_z=0.118)["pass"][0]
+
+    judge = judge_of(table, "stepping")
+    result = frames(judge, [3.0, 4.0, 7.0], foot_z=0.118)
+    assert result["missed"][0] and not result["pass"][0]
+    judge = judge_of(table, "stepping")
+    touch(judge, edge_x, center_y, 0.118, terminated=True)
+    for x, y, top, _ in blocks[1:]:
+        touch(judge, ENTRY[0] + x, ENTRY[1] + y, top + 0.018)
+    assert judge.block_seen[0, 0] and judge.block_seen.sum() == 1
+
+
+def check_gully(table):
+    # 同一足端高度，悬空不算踏地，终止当步的违规仍需记录。
+    judge = judge_of(table, "gully")
+    assert not frames(judge, [4.2], contact=False)["ground_violation"][0]
+    touch(judge, 4.2, 4.0, 0.018)
+    assert not judge.result()["ground_violation"][0]
+    assert frames(judge, [4.2], terminated=True)["ground_violation"][0]
+    judge = judge_of(table, "gully")
+    result = frames(judge, [3.0, 5.0, 5.4], foot_z=0.4)
+    assert result["missed_step"][0] and not result["pass"][0]
+    judge = judge_of(table, "gully")
+    touch(judge, 3.16, 4.0, 0.138)
+    touch(judge, 3.48, 4.0, 0.258)
+    assert frames(judge, [5.0, 5.4], foot_z=0.4)["pass"][0]
 
 
 if __name__ == "__main__":

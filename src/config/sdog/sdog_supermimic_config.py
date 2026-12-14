@@ -218,12 +218,16 @@ class SdogCfg(BaseConfig):
         patch_size_m = (8.0, 8.0)
         core_rows = 6
         num_cols = 20  # 沿用参考配置；MjLab课程模式按十二种子地形实际生成十二列。
+        # 逐族环境比例 ((族名, 权重), ...)；缺省按资产列数均分，仅障碍课程使用。
+        family_proportions = ()
         outer_flat_width_m = 20.0
         max_init_level = 0
         curriculum = True
         warmup_iterations = 0  # Parkour 前若干轮只使用非特殊地形。
         use_pit_termination = True  # gap/stepping stones 掉坑终止与想象失败。
         use_terrace_termination = False  # 规则"≥1/2 足触地即失败"的障碍带触地终止。
+        # 障碍带内膝/小腿触地判定高度（仅奖励项与训练指标使用）。
+        knee_clearance_m = 0.05
         terrace_clearance_m = 0.03  # 足端相对地面高于该值才算离开地面。
         # 逐障碍判据表（入口、通行带、触地区、出口目标）；训练与评测共用。
         course_meta_path = ""
@@ -266,6 +270,10 @@ class SdogCfg(BaseConfig):
         reference_steps_per_iteration = 1
         parkour = False  # 障碍课程命令模式（Parkour 与 ROBOCON2027 共用）。
         family_forward_speed = ()  # 逐族前向速度 ((族名, (下限, 上限)), ...)。
+        # 逐族全向命令范围 ((族名, (vx_min, vx_max, vy_min, vy_max, wz_min, wz_max)), ...)。
+        family_command_ranges = ()
+        # 逐族仅正向环境比例 ((族名, 比例), ...)；缺省回退 rel_forward_envs。
+        family_forward_fraction = ()
         initial_ranges = ((-1.0, 1.0), (-1.0, 1.0), (-2.0, 2.0))
         forward_ranges = ((0.7, 1.1), (0.0, 0.0), (-0.3, 0.3))
         forward_heading_range = (-0.4, 0.4)
