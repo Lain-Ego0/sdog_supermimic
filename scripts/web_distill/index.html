@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>S-Dog · Depth Distillation · Full Field</title>
+  <link rel="stylesheet" href="/static/style.css"/>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <div class="kicker">ROBOCON 2027 · S-DOG</div>
+      <h1>深度学生 · 完整比赛场地</h1>
+    </div>
+    <div class="status">
+      <span class="dot" id="dot"></span>
+      <span id="conn">连接中</span>
+      <span class="sep"></span>
+      <span id="fps">-- FPS</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage">
+      <img id="stream" src="/stream.mjpg" alt="S-Dog simulation stream"/>
+      <div class="loading" id="loading">等待仿真画面…</div>
+      <div class="badge">WASD / QE 直接控制 · 无需调整视角</div>
+    </section>
+
+    <aside class="side">
+      <section class="card">
+        <h2>遥测</h2>
+        <div class="row"><span>状态</span><b id="runState">--</b></div>
+        <div class="row"><span>控制步</span><b id="step">--</b></div>
+        <div class="row"><span>vx</span><b id="vx">0.00</b></div>
+        <div class="row"><span>vy</span><b id="vy">0.00</b></div>
+        <div class="row"><span>wz</span><b id="wz">0.00</b></div>
+        <div class="row"><span>深度</span><b id="valid">--</b></div>
+      </section>
+
+      <section class="card">
+        <h2>按键</h2>
+        <div class="pad">
+          <button data-key="w">W</button>
+          <button data-key="q">Q</button>
+          <button data-key="e">E</button>
+          <button data-key="a">A</button>
+          <button data-key="s">S</button>
+          <button data-key="d">D</button>
+          <button data-key="space" class="wide">STOP</button>
+        </div>
+        <p class="hint">W/S 前后 · A/D 横移 · Q/E 转向 · 空格停车</p>
+      </section>
+
+      <section class="card">
+        <h2>重置</h2>
+        <button class="reset" id="reset">回到出生点</button>
+      </section>
+    </aside>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
