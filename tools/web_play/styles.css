@@ -1,0 +1,26 @@
+/* Copyright (c) 2026-2027 zh */
+/* 内容：浏览器全向教师页面的最小 HUD 样式。 */
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0d1117; color: #e6edf3;
+  font-family: "Noto Sans SC", system-ui, -apple-system, sans-serif; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#hud { position: fixed; top: 16px; left: 16px; width: 320px; padding: 16px 18px;
+  background: rgba(13, 17, 23, 0.82); border: 1px solid #263041; border-radius: 12px;
+  backdrop-filter: blur(6px); font-size: 13px; line-height: 1.5; }
+#hud h1 { margin: 0; font-size: 17px; letter-spacing: 0.02em; }
+#hud .sub { margin: 2px 0 10px; color: #7d8b9c; font-size: 11px; }
+#hud dl { display: grid; grid-template-columns: 44px 1fr; gap: 3px 8px; margin: 0; }
+#hud dt { color: #7d8b9c; }
+#hud dd { margin: 0; font-variant-numeric: tabular-nums; }
+.scan-box { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; color: #7d8b9c; font-size: 11px; }
+#scan { width: 180px; height: 90px; image-rendering: pixelated; border: 1px solid #263041; border-radius: 4px; }
+#hud .keys { margin: 10px 0 8px; color: #7d8b9c; font-size: 11px; }
+#pause { width: 100%; padding: 6px 0; border: 1px solid #2f3c50; border-radius: 6px;
+  background: #17202c; color: #c9d6e4; cursor: pointer; font-size: 12px; }
+#pause:hover { background: #1e2a39; }
+#loading[hidden] { display: none; }
+#error[hidden] { display: none; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; color: #9fb0c3; font-size: 14px; }
+#error { position: fixed; inset: 24px; margin: 0; padding: 16px; overflow: auto;
+  background: #2a1215; border: 1px solid #7b2d36; border-radius: 10px; color: #ffb3ba; font-size: 12px; }

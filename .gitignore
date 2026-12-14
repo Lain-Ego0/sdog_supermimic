@@ -9,6 +9,10 @@ build/
 dist/
 outputs/
 /logs/
+
+# 浏览器 web play 的依赖与生成资产
+node_modules/
+tools/web_play/assets/
 MUJOCO_LOG.TXT
 
 

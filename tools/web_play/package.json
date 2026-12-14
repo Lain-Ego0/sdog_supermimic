@@ -1,0 +1,18 @@
+{
+  "name": "sdog-web-play",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test_core.mjs"
+  },
+  "dependencies": {
+    "@mujoco/mujoco": "^4.1.0",
+    "onnxruntime-web": "^1.31.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "playwright-core": "^1.66.0"
+  }
+}

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>S-Dog · 浏览器全向教师</title>
+  <link rel="stylesheet" href="/styles.css"/>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <section id="hud">
+    <h1>S-Dog · 全向教师</h1>
+    <p class="sub">MuJoCo WASM 物理 · ONNX Runtime Web 推理 · Three.js 渲染</p>
+    <dl>
+      <dt>状态</dt><dd id="status">运行中</dd>
+      <dt>指令</dt><dd id="command">vx 0.00  vy 0.00  wz 0.00</dd>
+      <dt>位姿</dt><dd id="pose">-</dd>
+      <dt>计数</dt><dd id="counters">-</dd>
+    </dl>
+    <div class="scan-box">
+      <span>策略输入高程（18×9）</span>
+      <canvas id="scan" width="180" height="90"></canvas>
+    </div>
+    <p class="keys">W/S 前后 · A/D 横移 · Q/E 偏航 · 空格归零 · R 复位 · P 暂停</p>
+    <button id="pause" type="button">暂停 (P)</button>
+  </section>
+  <div id="loading">加载 MuJoCo WASM、ONNX 策略与网格…</div>
+  <pre id="error" hidden></pre>
+  <script type="module" src="/dist/bundle.js"></script>
+</body>
+</html>
