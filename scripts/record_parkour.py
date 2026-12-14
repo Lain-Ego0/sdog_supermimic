@@ -25,24 +25,10 @@ if __package__ in {None, ""}:
 
 from src.tasks.locomotion.sdog_supermimic.rl.playback import make_playback
 
-from record_common import concat, fix_terrain, overlay
+from scripts.record_common import concat, fix_terrain, overlay
 
 
 # ---------- 单族录制 ----------
-
-def fix_terrain(adapter, family_id: int, level: int) -> None:
-    """把全部播放大厅固定在指定地形族与等级，沿用评估脚本的出生原点。"""
-    def fixed(ids):
-        curriculum = adapter.terrain_curriculum
-        curriculum.family_ids[ids] = family_id
-        curriculum.levels[ids] = level
-        terrain = adapter.raw_env.scene.terrain
-        terrain.env_origins[ids] = curriculum.origins(ids)
-        terrain.terrain_levels[ids] = level + adapter.map.row_offset
-        terrain.terrain_types[ids] = family_id + adapter.map.rings
-
-    adapter._set_origins = fixed
-
 
 def _record_episode(env, policy, family: str, level: int, args, path: Path) -> tuple[bool, float]:
     """从固定地形起点跑到成功距离、失败或超步数，帧直接流式写入单个片段。"""
@@ -62,7 +48,7 @@ def _record_episode(env, policy, family: str, level: int, args, path: Path) -> t
             distance = float(torch.linalg.norm(position - start, dim=-1)[0])
             maximum = max(maximum, distance)
             failed = failed or bool(terminated[0])
-            writer.append_data(overlay(env.render(), family, level, maximum, failed, label))
+            writer.append_data(overlay(env.render(), f"{family} L{level}", f"{maximum:.2f} m  {label}", failed))
             if failed or bool(truncated[0]) or maximum >= args.success_distance:
                 break
     finally:

@@ -4,16 +4,20 @@
     对 SuperMimic 粗糙地形检查点做逐级评测：固定地形等级，跑完整回合，统计跌倒与跟踪误差。
 
 用法：
-    PYTHONPATH=. uv run --no-sync python -B tests/eval_rough_levels.py \
+    uv run --no-sync python -B scripts/eval_rough_levels.py \
         --task SDog-SuperMimic-Rough \
         --checkpoint logs/supermimic/sdog_supermimic/<run>/model_20000.pt \
         --device cuda:0 --num-envs 64 --steps 1000
 """
 
 import argparse
-from importlib import import_module
+from pathlib import Path
+import sys
 
 import torch
+
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.tasks.locomotion import task_module
 
